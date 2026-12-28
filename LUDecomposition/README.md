@@ -43,10 +43,10 @@ The driver (`lud.naiveGaussian.lud_driver`) orchestrates four clearly separated 
 Input matrix `A`:
 
 ```text
-0	1,5,0,0
-1	2,12,5,0
-2	0,4,13,5
-3	0,0,6,11
+0 1,5,0,0
+1 2,12,5,0
+2 0,4,13,5
+3 0,0,6,11
 ```
 
 After `n = 0` (pivot row `0`, diagonal `1`), row `1` emits multiplier `1,0 -> 2.0` and updates to `0.0,2.0,5.0,0.0`. After `n = 1` (diagonal `2.0`), row `2` emits `2,1 -> 2.0` and updates to `0.0,0.0,3.0,5.0`. After `n = 2` (diagonal `3.0`), row `3` emits `3,2 -> 2.0` and updates to `0.0,0.0,0.0,1.0`.
@@ -55,16 +55,16 @@ Final merged outputs:
 
 ```text
 # L (LU_Components/L/part-r-00000)
-0	1.0,0.0,0.0,0.0
-1	2.0,1.0,0.0,0.0
-2	0.0,2.0,1.0,0.0
-3	0.0,0.0,2.0,1.0
+0 1.0,0.0,0.0,0.0
+1 2.0,1.0,0.0,0.0
+2 0.0,2.0,1.0,0.0
+3 0.0,0.0,2.0,1.0
 
 # U (LU_Components/U/part-r-00000)
-0	1,5,0,0
-1	0.0,2.0,5.0,0.0
-2	0.0,0.0,3.0,5.0
-3	0.0,0.0,0.0,1.0
+0 1,5,0,0
+1 0.0,2.0,5.0,0.0
+2 0.0,0.0,3.0,5.0
+3 0.0,0.0,0.0,1.0
 ```
 
 ## Scaling Notes for Large Matrices
