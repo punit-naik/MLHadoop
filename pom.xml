@@ -14,7 +14,8 @@
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.release>11</maven.compiler.release>
+        <maven.compiler.release>8</maven.compiler.release>
+        <maven.compiler.testRelease>11</maven.compiler.testRelease>
         <hadoop.version>3.4.3</hadoop.version>
         <junit.version>4.13.2</junit.version>
         <surefire.version>3.5.2</surefire.version>
@@ -80,6 +81,7 @@
                     <version>${compiler.plugin.version}</version>
                     <configuration>
                         <release>${maven.compiler.release}</release>
+                        <testRelease>${maven.compiler.testRelease}</testRelease>
                     </configuration>
                 </plugin>
                 <plugin>

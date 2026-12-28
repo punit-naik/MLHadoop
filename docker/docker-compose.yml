@@ -1,0 +1,112 @@
+name: mlhadoop-hadoop
+
+services:
+  namenode:
+    image: bde2020/hadoop-namenode:${BDE_HADOOP_TAG:-2.0.0-hadoop3.2.1-java8}
+    container_name: mlhadoop-namenode
+    hostname: namenode
+    restart: unless-stopped
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+      - ..:/workspace:ro
+    environment:
+      - CLUSTER_NAME=${CLUSTER_NAME:-mlhadoop}
+    env_file:
+      - ./hadoop.env
+
+  datanode1:
+    image: bde2020/hadoop-datanode:${BDE_HADOOP_TAG:-2.0.0-hadoop3.2.1-java8}
+    container_name: mlhadoop-datanode1
+    hostname: datanode1
+    restart: unless-stopped
+    volumes:
+      - hadoop_datanode1:/hadoop/dfs/data
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - namenode
+
+  datanode2:
+    image: bde2020/hadoop-datanode:${BDE_HADOOP_TAG:-2.0.0-hadoop3.2.1-java8}
+    container_name: mlhadoop-datanode2
+    hostname: datanode2
+    restart: unless-stopped
+    volumes:
+      - hadoop_datanode2:/hadoop/dfs/data
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - namenode
+
+  resourcemanager:
+    image: bde2020/hadoop-resourcemanager:${BDE_HADOOP_TAG:-2.0.0-hadoop3.2.1-java8}
+    container_name: mlhadoop-resourcemanager
+    hostname: resourcemanager
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+      - "8032:8032"
+    volumes:
+      - ..:/workspace:ro
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000 namenode:9870 datanode1:9864 datanode2:9864
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - namenode
+      - datanode1
+      - datanode2
+
+  nodemanager1:
+    image: bde2020/hadoop-nodemanager:${BDE_HADOOP_TAG:-2.0.0-hadoop3.2.1-java8}
+    container_name: mlhadoop-nodemanager1
+    hostname: nodemanager1
+    restart: unless-stopped
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000 namenode:9870 datanode1:9864 datanode2:9864 resourcemanager:8088
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - resourcemanager
+
+  nodemanager2:
+    image: bde2020/hadoop-nodemanager:${BDE_HADOOP_TAG:-2.0.0-hadoop3.2.1-java8}
+    container_name: mlhadoop-nodemanager2
+    hostname: nodemanager2
+    restart: unless-stopped
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000 namenode:9870 datanode1:9864 datanode2:9864 resourcemanager:8088
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - resourcemanager
+
+  historyserver:
+    image: bde2020/hadoop-historyserver:${BDE_HADOOP_TAG:-2.0.0-hadoop3.2.1-java8}
+    container_name: mlhadoop-historyserver
+    hostname: historyserver
+    restart: unless-stopped
+    ports:
+      - "8188:8188"
+      - "19888:19888"
+    volumes:
+      - hadoop_historyserver:/hadoop/yarn/timeline
+    environment:
+      - SERVICE_PRECONDITION=namenode:9000 namenode:9870 datanode1:9864 datanode2:9864 resourcemanager:8088
+    env_file:
+      - ./hadoop.env
+    depends_on:
+      - resourcemanager
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode1:
+  hadoop_datanode2:
+  hadoop_historyserver:

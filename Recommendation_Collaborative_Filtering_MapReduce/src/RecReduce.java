@@ -1,5 +1,6 @@
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,7 +50,7 @@ public class RecReduce extends Reducer<Text, Text, NullWritable, Text> {
         TreeMap<Integer, TreeMap<Integer, Integer>> coOc = get_co_oc_mat.buildNested(lines);
 
         for (int user : users) {
-            Map<Integer, Double> userRatings = ratingsByUser.getOrDefault(user, Map.of());
+            Map<Integer, Double> userRatings = ratingsByUser.getOrDefault(user, Collections.emptyMap());
             for (int item : items) {
                 if (userRatings.containsKey(item)) {
                     continue; // Already rated by this user.
