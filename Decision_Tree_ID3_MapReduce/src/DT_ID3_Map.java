@@ -1,30 +1,23 @@
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.Map.Entry;
+
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Mapper;
 
-public class DT_ID3_Map extends Mapper<LongWritable, Text, Text, Text>{
-	public static int count=0;
-	public static ArrayList<String> input=new ArrayList<String>();
-	public void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException{
-		input.add(value.toString());
-		++count;
-	}
-	
-	@Override
-	public void cleanup(Context context) throws IOException, InterruptedException{
-		LinkedHashMap<String,String> g = new LinkedHashMap<String,String>();
-		LinkedHashMap<String,String> t=BuildTree.build(g,input, count);
-		String key="";
-		int c=0;
-		for(Entry<String,String> T:t.entrySet()){
-			++c;
-			key=T.getKey()+","+T.getValue();
-			System.out.println("key: "+key+" c: "+c);
-			context.write(new Text(String.valueOf(c)), new Text(key));
-		}
-	}
+/**
+ * Emits all non-empty training rows to a single reducer so the ID3 tree is built
+ * globally across all input splits rather than independently per split.
+ */
+public class DT_ID3_Map extends Mapper<LongWritable, Text, Text, Text> {
+
+    private static final Text TREE_KEY = new Text("TREE");
+
+    @Override
+    public void map(LongWritable key, Text value, Context context)
+            throws IOException, InterruptedException {
+        String line = value.toString().trim();
+        if (!line.isEmpty()) {
+            context.write(TREE_KEY, new Text(line));
+        }
+    }
 }
