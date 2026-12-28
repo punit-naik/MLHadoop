@@ -5,7 +5,7 @@ Machine learning, graph, mining, and data-processing algorithms implemented from
 ## Projects
 
 | Project | Category | Description |
-|---------|----------|-------------|
+| --------- | ---------- | ------------- |
 | [`LineIndexer`](LineIndexer/README.md) | Utility | Distributed `zipWithIndex()` assigning zero-based global line numbers across files and splits |
 | [`LUDecomposition`](LUDecomposition/README.md) | Linear Algebra | Matrix LU decomposition (`A = L × U`) via naive Gaussian elimination |
 | [`lu_decomposition`](lu_decomposition/README.md) | Linear Algebra | Legacy multi-job LU decomposition (deprecated in favor of `LUDecomposition`) |
