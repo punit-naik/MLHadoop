@@ -26,6 +26,17 @@
         <module>LineIndexer</module>
         <module>LUDecomposition</module>
         <module>lu_decomposition</module>
+        <module>LinearRegression_MapReduce</module>
+        <module>LogisticRegression_MapReduce</module>
+        <module>KMeansClustering_MapReduce</module>
+        <module>Decision_Tree_ID3_MapReduce</module>
+        <module>KNN_MapReduce</module>
+        <module>Naive_Bayes_Classifier_MapReduce</module>
+        <module>Market-Basket-Analysis_MapReduce</module>
+        <module>Mutual-Friends_MapReduce</module>
+        <module>MatrixMultiplication_MapReduce</module>
+        <module>Top_N_MapReduce</module>
+        <module>Recommendation_Collaborative_Filtering_MapReduce</module>
     </modules>
 
     <dependencyManagement>
