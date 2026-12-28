@@ -1,22 +1,44 @@
 # LineIndexer
 
-LineIndexer is a Hadoop MapReduce project that implements functionality similar to Spark's **`zipWithIndex()`** for large text files stored in HDFS. It assigns a **zero-based global line number** to every line across single or multiple files and splits.
+LineIndexer is a Hadoop MapReduce pipeline that implements functionality similar to Apache Spark's `zipWithIndex()` for large text files stored in HDFS. It assigns a **zero-based global line number** to every line across single files, multi-split files, and multi-file input directories.
 
-## How It Works
+## Problem Statement
 
-The pipeline runs two MapReduce jobs with a driver-side prefix-sum step in between:
+Hadoop splits large input files into byte-range chunks (`FileSplit`) and processes each split independently in parallel mappers. Because a mapper only sees its own split, it does not know how many lines appeared in earlier splits or earlier files.
 
-1. **Job 1 (`LineCountJob` / `SplitLineCountMapper`)** — Map-only job that counts lines per `FileSplit` and emits `<fileName_splitStart, lineCount>`.
-2. **Offset Builder (`OffsetFileBuilder`)** — Reads all `part-*` files from Job 1, sorts splits by `(fileName, numeric splitStart)`, computes prefix sums, and writes `<fileName_splitStart, globalStartIndex>` to `split_offsets.txt`.
-3. **Job 2 (`LineIndexJob` / `LineIndexingMapper` / optional `IndexReducer`)** — Loads `split_offsets.txt` from the distributed cache (supporting both localized cluster symlinks and Hadoop `FileSystem` URIs), computes `globalIndex = splitOffset + localIndex`, and emits `<globalIndex, line>`.
-   - `sortedOutput=true` (default): uses 1 reducer (`IndexReducer`) for globally ordered output.
-   - `sortedOutput=false`: map-only (`0` reducers) for maximum throughput when global ordering is not needed.
+## Architecture and Pipeline
+
+LineIndexer solves this with two MapReduce jobs and a driver-side prefix-sum (scan) step:
+
+1. **Job 1 (`LineCountJob` / `SplitLineCountMapper`)** — Map-only job (`0` reducers).
+   - Computes each split's canonical identifier as `<fileName>_<splitStart>`.
+   - Counts all lines in that split and emits `<splitId>\t<lineCount>` in `cleanup()`.
+2. **Offset Builder (`OffsetFileBuilder`)** — Driver-side prefix sum.
+   - Reads every `part-*` output file from Job 1.
+   - Parses each split identifier into `(fileName, numeric splitStart)` and sorts splits in a `TreeMap` by filename lexicographically, then byte offset numerically.
+   - Computes the cumulative running total across splits and writes `<splitId>\t<globalStartIndex>` to `<tempDir>/split_offsets.txt`.
+3. **Job 2 (`LineIndexJob` / `LineIndexingMapper` / optional `IndexReducer`)** — Global indexing.
+   - Loads `split_offsets.txt` from the Hadoop distributed cache (via localized working-directory symlink in cluster mode, falling back to `FileSystem.open()` in local mode).
+   - Tracks a per-mapper `localIndex` starting at `0` and emits `globalIndex = splitOffset + localIndex` paired with the line text.
+   - Uses `1` reducer (`IndexReducer`) when `sortedOutput` is `true` for globally ordered output, or `0` reducers when `sortedOutput` is `false` for map-only throughput.
+
+## Input and Output Format
+
+- **Input:** Plain-text file or directory of splittable text files.
+- **Output:** Tab-separated zero-based index and original line content:
+
+```text
+0	first line
+1	second line
+2	third line
+```
 
 ## Project Structure
 
 ```text
 LineIndexer/
 ├── pom.xml
+├── input/
 ├── src/com/lineindexer/
 │   ├── LineIndexerDriver.java
 │   ├── job1/
@@ -32,7 +54,16 @@ LineIndexer/
     └── LineIndexerTest.java
 ```
 
-## Build & Test
+## CLI Arguments
+
+| Position | Argument | Required | Description |
+| --- | --- | --- | --- |
+| 1 | `inputPath` | Yes | HDFS path to input file or directory |
+| 2 | `tempDir` | Yes | Working directory for Job 1 counts and `split_offsets.txt` |
+| 3 | `finalOutputDir` | Yes | Output directory for indexed lines |
+| 4 | `sortedOutput` | No | `true` (default) for globally sorted output, `false` for map-only |
+
+## Build, Test, and Run
 
 From the repository root:
 
@@ -41,23 +72,16 @@ mvn -pl LineIndexer test
 mvn -pl LineIndexer package
 ```
 
-## Usage
+Submit to Hadoop:
 
 ```bash
 hadoop jar LineIndexer/target/line-indexer-1.0.0-SNAPSHOT.jar \
   com.lineindexer.LineIndexerDriver \
-  <inputPath> <tempDir> <finalOutputDir> [sortedOutput=true|false]
+  /input/hugefile.txt /tmp/lineindexer-work /output/indexed-file true
 ```
 
-| Argument | Description |
-|----------|-------------|
-| `inputPath` | HDFS path of input file or directory of text files |
-| `tempDir` | Temporary working directory for Job 1 output and `split_offsets.txt` |
-| `finalOutputDir` | Output directory for indexed lines |
-| `sortedOutput` | Optional (`true` by default). Set to `false` to skip the sorting reducer |
+## Key Properties and Limitations
 
-## Notes
-
-- Works with splittable text formats, arbitrary filenames (including filenames with underscores), and multi-file directories.
-- Non-splittable formats (e.g., gzip) are processed as a single split per file.
-- Sorting uses a single reducer, which can become a bottleneck on very large outputs; pass `false` for `sortedOutput` to stay map-only.
+- Handles arbitrary filenames (including filenames containing underscores), multi-file directories without offset collisions, and multi-split files.
+- Non-splittable codecs (such as gzip) produce a single split per file.
+- Global sorting uses a single reducer, which can become a bottleneck on extremely large datasets; pass `false` for `sortedOutput` to stay map-only.
