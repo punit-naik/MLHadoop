@@ -1,6 +1,11 @@
 package lud.naiveGaussian;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.io.Text;
@@ -9,31 +14,67 @@ import org.apache.hadoop.mapreduce.Mapper;
 import lud.Utils;
 
 /**
- * Performs one step of naive Gaussian elimination for pivot index {@code n}.
+ * Executes one step of naive Gaussian elimination for pivot index {@code n}.
  *
- * <p>Rows with {@code row > n} are updated by subtracting {@code multiplier * pivotRow},
- * and the corresponding lower-triangular entry {@code (row,n) -> multiplier} is emitted.
- * Rows with {@code row <= n} and previously emitted {@code L} entries pass through unchanged.
+ * <p>Pivot row {@code n} is loaded once in {@link #setup(Context)} from the Hadoop
+ * distributed cache (avoiding large {@code job.xml} payloads on wide matrices), with
+ * fallbacks for legacy {@code pivot_row} and {@code find_nth_row_output} properties.
+ *
+ * <p>Per-record behavior:
+ * <ul>
+ *   <li>Lower-triangular multiplier entries ({@code "row,col"}) pass through unchanged.</li>
+ *   <li>Rows with {@code row <= n} are already finalized and pass through unchanged.</li>
+ *   <li>Rows with {@code row > n} emit both {@code (row,n) -> multiplier} for {@code L}
+ *       and the updated row {@code row -> row - multiplier * pivotRow} for {@code U}.</li>
+ * </ul>
  */
 public class lud_mapper extends Mapper<Text, Text, Text, Text> {
 
-    private long totalRecords;
+    private int totalRecords;
     private int n;
-    private Double[] nVal = null;
+    private double[] pivotRow;
+    private final Text outKey = new Text();
+    private final Text outVal = new Text();
 
     @Override
-    public void setup(Context context) throws IOException, InterruptedException {
+    public void setup(Context context) throws IOException {
         Configuration conf = context.getConfiguration();
-        this.totalRecords = conf.getLong("total_records", 0);
+        this.totalRecords = (int) conf.getLong("total_records", 0);
         this.n = (int) conf.getLong("n", 0);
+        this.pivotRow = loadPivotRow(context, conf);
+    }
+
+    private double[] loadPivotRow(Context context, Configuration conf) throws IOException {
+        URI[] cacheFiles = context.getCacheFiles();
+        if (cacheFiles != null && cacheFiles.length > 0) {
+            try (InputStream in = Utils.openCacheFile(cacheFiles[0], conf);
+                 BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (!trimmed.isEmpty()) {
+                        return Utils.parseDoubleRow(trimmed);
+                    }
+                }
+            }
+            throw new IOException("Pivot cache file is empty: " + cacheFiles[0]);
+        }
+
         String pivotCsv = conf.get("pivot_row");
         if (pivotCsv != null && !pivotCsv.isEmpty()) {
-            this.nVal = Utils.stringToDoubleArray(pivotCsv.split(","));
-        } else if (conf.get("find_nth_row_output") != null) {
-            this.nVal = initial_input_mapper.readNthRow(conf);
-        } else {
-            throw new IOException("Pivot row for step n=" + this.n + " is not configured.");
+            return Utils.parseDoubleRow(pivotCsv);
         }
+
+        if (conf.get("find_nth_row_output") != null) {
+            Double[] boxed = initial_input_mapper.readNthRow(conf);
+            double[] unboxed = new double[boxed.length];
+            for (int i = 0; i < boxed.length; i++) {
+                unboxed[i] = boxed[i];
+            }
+            return unboxed;
+        }
+
+        throw new IOException("Pivot row for step n=" + this.n + " is not available in cache or configuration.");
     }
 
     @Override
@@ -42,8 +83,10 @@ public class lud_mapper extends Mapper<Text, Text, Text, Text> {
         String valStr = value.toString().trim();
 
         if (keyStr.contains(",")) {
-            // Pass through existing lower-triangular entry unchanged.
-            context.write(new Text(keyStr), new Text(valStr.split(";")[0]));
+            // Existing L entry from an earlier elimination step: forward untouched.
+            this.outKey.set(keyStr);
+            this.outVal.set(valStr.split(";")[0]);
+            context.write(this.outKey, this.outVal);
             return;
         }
 
@@ -51,38 +94,40 @@ public class lud_mapper extends Mapper<Text, Text, Text, Text> {
         long row = Long.parseLong(keyStr);
 
         if (row <= this.n) {
-            context.write(new Text(keyStr), new Text(rowCsv));
+            // Pivot row and all earlier rows are finalized in U.
+            this.outKey.set(keyStr);
+            this.outVal.set(rowCsv);
+            context.write(this.outKey, this.outVal);
             return;
         }
 
-        if (this.nVal == null) {
-            throw new IOException("Pivot row is null at row=" + row + ", n=" + this.n);
-        }
-
-        Double[] rowElements = Utils.stringToDoubleArray(rowCsv.split(","));
-        int width = (int) (this.totalRecords > 0 ? this.totalRecords : rowElements.length);
-        if (rowElements.length != width || this.nVal.length != width) {
+        double[] rowElements = Utils.parseDoubleRow(rowCsv);
+        int width = this.totalRecords > 0 ? this.totalRecords : rowElements.length;
+        if (rowElements.length != width || this.pivotRow.length != width) {
             throw new IOException("Matrix row dimension mismatch at row=" + row
                     + " (expected " + width + ", got row=" + rowElements.length
-                    + ", pivot=" + this.nVal.length + ")");
+                    + ", pivot=" + this.pivotRow.length + ")");
         }
 
-        double pivot = this.nVal[this.n];
+        double pivot = this.pivotRow[this.n];
         if (Math.abs(pivot) < Utils.PIVOT_EPSILON) {
             throw new ArithmeticException("Zero pivot encountered at diagonal (" + this.n + "," + this.n
                     + "); naive Gaussian elimination requires non-zero pivots.");
         }
 
         double multiplier = rowElements[this.n] / pivot;
-        context.write(new Text(row + "," + this.n), new Text(String.valueOf(multiplier)));
+        this.outKey.set(row + "," + this.n);
+        this.outVal.set(String.valueOf(multiplier));
+        context.write(this.outKey, this.outVal);
 
-        Double[] rowElementsModified = new Double[width];
-        for (int i = 0; i < width; i++) {
-            rowElementsModified[i] = rowElements[i] - this.nVal[i] * multiplier;
+        // Update only columns >= n; entries < n are already zero from prior steps.
+        for (int j = this.n + 1; j < width; j++) {
+            rowElements[j] -= this.pivotRow[j] * multiplier;
         }
-        // Explicitly clamp eliminated entry to avoid -0.0 / floating-point noise.
-        rowElementsModified[this.n] = 0.0;
+        rowElements[this.n] = 0.0;
 
-        context.write(new Text(String.valueOf(row)), new Text(Utils.arrayToCSV(rowElementsModified)));
+        this.outKey.set(keyStr);
+        this.outVal.set(Utils.arrayToCSV(rowElements));
+        context.write(this.outKey, this.outVal);
     }
 }

@@ -8,7 +8,7 @@ import org.apache.hadoop.mapreduce.Reducer;
 import lud.Utils;
 import lud.io.TextPair;
 
-/** Reassembles sorted matrix rows for either {@code U} or unit-lower-triangular {@code L}. */
+/** Reassembles numerically sorted matrix rows for either {@code U} or unit-lower-triangular {@code L}. */
 public class merge_results_reducer extends Reducer<TextPair, Text, TextPair, Text> {
 
     private boolean upper;
@@ -20,18 +20,9 @@ public class merge_results_reducer extends Reducer<TextPair, Text, TextPair, Tex
         this.totalRecords = (int) context.getConfiguration().getLong("total_records", 0);
     }
 
+    /** Delegates to {@link Utils#arrayToCSV(String[])} for backward compatibility. */
     public static String arrayToCSV(String[] a) {
-        if (a == null || a.length == 0) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < a.length; i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            sb.append(a[i]);
-        }
-        return sb.toString();
+        return Utils.arrayToCSV(a);
     }
 
     @Override
@@ -41,21 +32,19 @@ public class merge_results_reducer extends Reducer<TextPair, Text, TextPair, Tex
             for (Text val : values) {
                 context.write(new TextPair(key.getFirst(), ""), val);
             }
-        } else {
-            Double[] rowElements = new Double[this.totalRecords];
-            int row = Integer.parseInt(key.getFirst());
-            for (Text val : values) {
-                String[] parts = val.toString().split(",");
-                int col = Integer.parseInt(parts[0]);
-                rowElements[col] = Double.valueOf(parts[1]);
-            }
-            rowElements[row] = 1.0;
-            for (int j = 0; j < this.totalRecords; j++) {
-                if (rowElements[j] == null) {
-                    rowElements[j] = 0.0;
-                }
-            }
-            context.write(new TextPair(key.getFirst(), ""), new Text(Utils.arrayToCSV(rowElements)));
+            return;
         }
+
+        double[] rowElements = new double[this.totalRecords];
+        int row = Integer.parseInt(key.getFirst());
+        for (Text val : values) {
+            String[] parts = val.toString().split(",");
+            int col = Integer.parseInt(parts[0]);
+            rowElements[col] = Double.parseDouble(parts[1]);
+        }
+        // Unit lower triangular matrix always has 1.0 on the diagonal.
+        rowElements[row] = 1.0;
+
+        context.write(new TextPair(key.getFirst(), ""), new Text(Utils.arrayToCSV(rowElements)));
     }
 }

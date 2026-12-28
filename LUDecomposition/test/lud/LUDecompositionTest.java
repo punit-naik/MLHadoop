@@ -1,6 +1,7 @@
 package lud;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
@@ -84,6 +85,20 @@ public class LUDecompositionTest {
         double[][] l = readMatrix(new File(out, "LU_Components/L/part-r-00000"), 4);
         double[][] u = readMatrix(new File(out, "LU_Components/U/part-r-00000"), 4);
         assertLUProduct(a, l, u, 1e-9);
+        assertFalse("Expected tmp-pivots to be cleaned up by default", new File(out, "tmp-pivots").exists());
+        assertFalse("Expected tmp-run-0 to be cleaned up by default", new File(out, "tmp-run-0").exists());
+    }
+
+    @Test
+    public void preservesIntermediatesWhenConfigured() throws Exception {
+        File input = new File("input/test_input_4x4.txt");
+        File out = new File(tmp.getRoot(), "out_keep");
+        Configuration conf = localConf();
+        conf.setBoolean(lud_driver.KEEP_INTERMEDIATES_KEY, true);
+
+        assertTrue(lud_driver.run(conf, new Path(input.toURI()), new Path(out.toURI())));
+        assertTrue(new File(out, "tmp-pivots").exists());
+        assertTrue(new File(out, "tmp-run-0").exists());
     }
 
     @Test
