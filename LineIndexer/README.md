@@ -82,8 +82,9 @@ hadoop jar LineIndexer/target/line-indexer-1.0.0-SNAPSHOT.jar \
 
 ## Scaling Notes for Large Files
 
-- **Job 1 overhead:** Zero shuffle (`numReduceTasks=0`); emits exactly one record per `FileSplit`.
-- **Job 2 memory:** Each mapper keeps only `O(numSplits)` entries in memory for `offsetMap` (never the file contents).
+- **Job 1 overhead:** Zero shuffle (`numReduceTasks=0`); emits exactly one record per split.
+- **Job 2 memory (`O(1)`):** `LineIndexingMapper.setup()` streams `split_offsets.txt` and returns immediately once its `splitId` is matched, avoiding a full `HashMap` allocation in every mapper.
+- **Small-files mode:** Set `-Dlineindexer.combine.splits=true` (or `conf.setBoolean("lineindexer.combine.splits", true)`) to use `CombineTextInputFormat` across both jobs, packing many small files into fewer splits and shrinking Job 1 outputs and `split_offsets.txt`.
 - **Temp cleanup:** Deletes `tempDir` after Job 2 succeeds unless `lineindexer.keep.temp=true` is set in Hadoop configuration.
 - **Avoid the single-reducer bottleneck:** Pass `sortedOutput=false` on multi-terabyte files to stay 100% map-only.
 

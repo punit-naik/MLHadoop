@@ -6,11 +6,11 @@ import com.lineindexer.util.OffsetFileBuilder;
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Mapper;
-import org.apache.hadoop.mapreduce.lib.input.FileSplit;
 
 /**
- * Counts the number of input lines assigned to a single {@link FileSplit}
- * and emits {@code <fileName_splitStart, lineCount>} once in {@link #cleanup(Context)}.
+ * Counts the number of input lines assigned to a single input split
+ * (either {@code FileSplit} or {@code CombineFileSplit}) and emits
+ * {@code <fileName_splitStart, lineCount>} once in {@link #cleanup(Context)}.
  */
 public class SplitLineCountMapper
         extends Mapper<LongWritable, Text, Text, LongWritable> {
@@ -21,9 +21,8 @@ public class SplitLineCountMapper
     private final LongWritable outVal = new LongWritable();
 
     @Override
-    protected void setup(Context context) {
-        FileSplit split = (FileSplit) context.getInputSplit();
-        this.splitId = OffsetFileBuilder.formatSplitId(split.getPath().getName(), split.getStart());
+    protected void setup(Context context) throws IOException {
+        this.splitId = OffsetFileBuilder.extractSplitId(context.getInputSplit());
         this.lineCount = 0;
     }
 

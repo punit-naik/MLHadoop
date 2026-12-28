@@ -153,6 +153,28 @@ public class LineIndexerTest {
         ), lines);
     }
 
+    @Test
+    public void indexesMultipleSmallFilesWithCombineTextInputFormat() throws Exception {
+        File inputDir = tmp.newFolder("input_combine");
+        Files.write(new File(inputDir, "f1.txt").toPath(), List.of("r0", "r1"), StandardCharsets.UTF_8);
+        Files.write(new File(inputDir, "f2.txt").toPath(), List.of("r2", "r3", "r4"), StandardCharsets.UTF_8);
+        Files.write(new File(inputDir, "f3.txt").toPath(), List.of("r5"), StandardCharsets.UTF_8);
+
+        Configuration conf = localConf();
+        conf.setBoolean(OffsetFileBuilder.COMBINE_SPLITS_KEY, true);
+
+        Path tempDir = new Path(tmp.newFolder("temp_combine").toURI());
+        File outputFile = new File(tmp.getRoot(), "out_combine");
+
+        assertTrue(LineIndexerDriver.run(conf, new Path(inputDir.toURI()), tempDir, new Path(outputFile.toURI()), true));
+
+        Map<Long, String> result = readOutputMap(outputFile);
+        assertEquals(6, result.size());
+        for (long i = 0; i < 6; i++) {
+            assertTrue("Missing index " + i, result.containsKey(i));
+        }
+    }
+
     @Test(expected = IOException.class)
     public void offsetFileBuilderRejectsMalformedLine() throws Exception {
         File job1Dir = tmp.newFolder("job1_bad");

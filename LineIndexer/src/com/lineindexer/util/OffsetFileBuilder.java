@@ -16,6 +16,9 @@ import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.mapreduce.InputSplit;
+import org.apache.hadoop.mapreduce.lib.input.CombineFileSplit;
+import org.apache.hadoop.mapreduce.lib.input.FileSplit;
 
 /**
  * Builds a prefix-sum offset table from Job 1 split line counts.
@@ -25,12 +28,34 @@ import org.apache.hadoop.fs.Path;
  */
 public final class OffsetFileBuilder {
 
+    /** Configuration flag enabling {@code CombineTextInputFormat} to reduce tiny splits. */
+    public static final String COMBINE_SPLITS_KEY = "lineindexer.combine.splits";
+
     private OffsetFileBuilder() {
     }
 
     /** Formats a canonical split identifier shared by Job 1, offset building, and Job 2. */
     public static String formatSplitId(String fileName, long splitStart) {
         return fileName + "_" + splitStart;
+    }
+
+    /**
+     * Extracts the canonical split identifier from either a {@link FileSplit} or a
+     * {@link CombineFileSplit} (using its first sub-split path and byte offset).
+     */
+    public static String extractSplitId(InputSplit split) throws IOException {
+        if (split instanceof FileSplit) {
+            FileSplit fileSplit = (FileSplit) split;
+            return formatSplitId(fileSplit.getPath().getName(), fileSplit.getStart());
+        }
+        if (split instanceof CombineFileSplit) {
+            CombineFileSplit combineSplit = (CombineFileSplit) split;
+            if (combineSplit.getNumPaths() == 0) {
+                throw new IOException("Encountered empty CombineFileSplit.");
+            }
+            return formatSplitId(combineSplit.getPath(0).getName(), combineSplit.getOffset(0));
+        }
+        throw new IOException("Unsupported InputSplit type: " + split.getClass().getName());
     }
 
     /** Parses a split identifier of the form {@code <fileName>_<splitStart>}. */
