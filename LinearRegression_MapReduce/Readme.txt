@@ -1,21 +1,26 @@
-The input contains files which have comma separated values. Each line is an input point with the last comma separated value being the output.
+# LinearRegression_MapReduce
 
-In this case, I have just used a straight line as input and examined if my algorithm generates the same straight line from it which it does.
+Iterative batch gradient descent linear regression implemented on Apache Hadoop MapReduce.
 
-This code can easily be converted into LWR (Locally Weighted Regression), a technique which discards the less critical (irrelevant) input points, by simply multiplying the weighting function which is given by;
+## Input Format
 
-w(i) = exp(-(X[i]-X)^2/(2T^2))		;; "exp" is "e^"
+Comma-separated numeric values per line with the target variable in the last column:
 
-X[i] is the input point
-X is the query point (The input for which you want to predict the output)
-T (Tao) is a constant like alpha. The higher the value of Tao, the higher is the range of the input points used (chosen) for prediction or wider is the weighting function and vice-versa.
+```text
+x1,x2,...,xd,y
+```
 
-to the term "(alpha/number_inputs)*(Yi-h_theta)*(Xi[i]))" in the map function of the code.
+## Build & Test
 
-This algorithm takes in 5 arguments as follows:
+```bash
+mvn -pl LinearRegression_MapReduce test
+```
 
-1. The number of features each input point has
-2. The value of alpha
-3. The number of times you want your algorithm to iterate
-4. The input path
-5. The output path
+## Usage
+
+```bash
+hadoop jar LinearRegression_MapReduce/target/linear-regression-mr-1.0.0-SNAPSHOT.jar \
+  Driver <numFeatures> <alpha> <iterations> <inputPath> <outputPath>
+```
+
+Each iteration accumulates `(y - h(x)) * x_i` and sample counts in `thetaMAP`, aggregates exact global batch gradients in `thetaREDUCE`, and parses output parameters by numeric index (`theta0`, `theta1`, ..., `theta10`, ...).
