@@ -151,7 +151,6 @@ public class KMeansCentroidCalculationDriver_ClassificationDriver {
             boolean converged = true;
             for (int i = 0; i < numCenters; i++) {
                 double[] prev = oldCenters.get(i);
-                double[] next = newCenters.get(i);
                 boolean matched = false;
                 for (double[] c : currentCenters) {
                     if (KMeansCentroidCalculationMap.euclideanDistance(c, prev, dimension) < 1e-9) {
