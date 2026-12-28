@@ -1,36 +1,20 @@
-# LU Decomposition
+# lu_decomposition (Deprecated)
 
-This mapreduce algorithm splits massively large matrix into it's `L` and `U` components. It uses the Naive Gaussian Elimination technique to do so.
+> **Deprecated:** This legacy implementation is superseded by [`LUDecomposition`](../LUDecomposition/README.md). It is kept for historical reference and has been patched so its build and tests pass.
 
-# Program Execution Arguments
+Decomposes a square matrix `A` into `L` and `U` (`A = L * U`) via naive Gaussian elimination using separate `FindNthRow`, elimination, and merge MapReduce jobs.
 
-This programs only expects two arguments:
+## Build & Test
 
-1. An input path
-2. An output path
+```bash
+mvn -pl lu_decomposition test
+```
 
-# Input and Output data shape
+## Usage
 
-Both the input and output matrix shapes are the **SAME**. This program expects and produces the textual input of matrices in the following manner:
+```bash
+hadoop jar lu_decomposition/target/lu-decomposition-legacy-1.0.0-SNAPSHOT.jar \
+  lu_decomposition.naive_gausssian.lud_driver <inputPath> <outputPath>
+```
 
-`row_number + "\t" + elem-1 + "," + elem-2 + "," + elem-3 ...`
-
-The text files should be a tab-separated list of `row_number`s and comma-separated row elements
-
-# Final Output Location
-
-This program produces various intermediate outputs. But the actual output (`L` and `U` matrices) are present in the paths `<output_path> + "-merged/lower"` and `<output_path> + "-merged/upper"`.
-
-It's shapes will correspond to the shapes defined above.
-
-**NOTE**: I have provided the input and all the output (intermediate and actual) folders, you can use them to verify your outputs.
-
-# Limitations
-
-This program uses Naive Gaussian Elimination method as mentioned eariler which produces a lot of intermediate outputs. This is fine for large datasets but as the daaset grows (with the number of input rows), this program will produce a lot of intermediate outputs which might cause a bottleneck on the I/O.
-
-**NOTE**: Disk I/O can be significantly improved using Chained mappers and reducers in the MR job.
-
-# Deprecated
-
-This version is now depricated and you can find the newer, improved, low disk I/O version of this code at [LUDecomposition](https://github.com/punit-naik/MLHadoop/tree/master/LUDecomposition)
+Final outputs are written to `<outputPath>-merged/lower` and `<outputPath>-merged/upper`.
