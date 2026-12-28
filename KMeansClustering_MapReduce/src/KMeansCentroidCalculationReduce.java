@@ -1,20 +1,39 @@
 import java.io.IOException;
-import java.util.StringTokenizer;
+
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Reducer;
 
-public class KMeansCentroidCalculationReduce extends Reducer<Text, Text, Text, Text>{
-	public void reduce(Text key, Iterable<Text> values, Context context) throws IOException, InterruptedException{
-		int count=0;
-		float x_sum=0, y_sum=0;
-		for(Text val:values){
-			StringTokenizer xy_points=new StringTokenizer(val.toString(),",");
-			float x_point=Float.parseFloat(xy_points.nextToken());
-			float y_point=Float.parseFloat(xy_points.nextToken());
-			x_sum+=x_point;
-			y_sum+=y_point;
-			count++;
-		}
-		context.write(key,new Text((x_sum/count)+","+(y_sum/count)));
-	}
+/**
+ * Computes the exact weighted mean vector for each centroid across arbitrary dimensions.
+ */
+public class KMeansCentroidCalculationReduce extends Reducer<Text, Text, Text, Text> {
+
+    @Override
+    public void reduce(Text key, Iterable<Text> values, Context context)
+            throws IOException, InterruptedException {
+        double[] sums = null;
+        long count = 0L;
+
+        for (Text val : values) {
+            String[] parts = val.toString().split("\\|");
+            String[] coords = parts[0].split(",");
+            long w = parts.length > 1 ? Long.parseLong(parts[1]) : 1L;
+            if (sums == null) {
+                sums = new double[coords.length];
+            }
+            for (int d = 0; d < coords.length; d++) {
+                sums[d] += Double.parseDouble(coords[d]);
+            }
+            count += w;
+        }
+
+        if (sums == null || count == 0) {
+            return;
+        }
+        double[] mean = new double[sums.length];
+        for (int d = 0; d < sums.length; d++) {
+            mean[d] = sums[d] / count;
+        }
+        context.write(key, new Text(KMeansCentroidCalculationMap.formatVector(mean)));
+    }
 }
