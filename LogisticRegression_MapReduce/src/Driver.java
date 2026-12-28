@@ -1,69 +1,103 @@
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
-import org.apache.hadoop.io.FloatWritable;
+import org.apache.hadoop.io.DoubleWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Job;
 import org.apache.hadoop.mapreduce.lib.input.FileInputFormat;
 import org.apache.hadoop.mapreduce.lib.output.FileOutputFormat;
 
+/**
+ * Driver for iterative batch gradient descent logistic regression on Hadoop MapReduce.
+ */
 public class Driver {
-	public static int num_features; // needs to be set
-	public static float alpha; // needs to be set
-	public static void main(String[] args) throws IOException, InterruptedException, ClassNotFoundException{
-		//args[0] is the number of features each input has.
-		num_features=Integer.parseInt(args[0]);
-		++num_features;
-		//args[1] is the value of alpha that you want to use.
-		alpha=Float.parseFloat(args[1]);
-		Configuration conf=new Configuration();
-		FileSystem hdfs=FileSystem.get(conf);
-		Float[] theta=new Float[num_features];
-		//args[2] is the number of times you want to iterate over your training set.
-		for(int i=0;i<Integer.parseInt(args[2]);i++){
-			//for the first run
-			if(i==0){
-				for(int i1=0;i1<num_features;i1++){
-					theta[i1]=(float) 0;
-				}
-			}
-			//for the second run
-			else{
-				int iter=0;
-				//args[4] is the output path for storing the theta values.
-				BufferedReader br1 = new BufferedReader(new InputStreamReader(hdfs.open(new Path(args[4]+"/part-r-00000"))));
-				String line1=null;
-				while((line1=br1.readLine())!=null){
-					String[] theta_line=line1.toString().split("\t");
-					theta[iter]=Float.parseFloat(theta_line[1]);
-					iter++;
-				}
-				br1.close();
-			}
-			if(hdfs.exists(new Path(args[4]))){
-				hdfs.delete(new Path(args[4]),true);
-			}
-			hdfs.close();
-			//alpha value initialisation
-			conf.setFloat("alpha", alpha);
-			//Theta Value Initialisation
-			for(int j=0;j<num_features;j++){
-				conf.setFloat("theta".concat(String.valueOf(j)), theta[j]);
-			}
-			Job job = new Job(conf,"Calculation of Theta");
-			job.setJarByClass(Driver.class);
-			//args[3] is the input path.
-			FileInputFormat.setInputPaths(job, new Path(args[3]));
-			FileOutputFormat.setOutputPath(job, new Path(args[4]));
-			job.setMapperClass(thetaMAP.class);
-			job.setReducerClass(thetaREDUCE.class);
-			job.setOutputKeyClass(Text.class);
-			job.setOutputValueClass(FloatWritable.class);
-			job.waitForCompletion(true);
-		}
-	}  
+
+    public static double[] readTheta(Path outputDir, int numParams, Configuration conf) throws IOException {
+        double[] theta = new double[numParams];
+        FileSystem fs = outputDir.getFileSystem(conf);
+        for (FileStatus status : fs.listStatus(outputDir)) {
+            if (!status.isFile() || !status.getPath().getName().startsWith("part-")) {
+                continue;
+            }
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(fs.open(status.getPath()), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.trim().isEmpty()) {
+                        continue;
+                    }
+                    String[] parts = line.split("\\t");
+                    if (parts.length == 2 && parts[0].startsWith("theta")) {
+                        int idx = Integer.parseInt(parts[0].substring("theta".length()));
+                        theta[idx] = Double.parseDouble(parts[1].trim());
+                    }
+                }
+            }
+        }
+        return theta;
+    }
+
+    public static double[] run(Configuration baseConf,
+                               int numFeatures,
+                               double alpha,
+                               int iterations,
+                               Path inputPath,
+                               Path outputPath)
+            throws IOException, InterruptedException, ClassNotFoundException {
+
+        int numParams = numFeatures + 1;
+        double[] theta = new double[numParams];
+        FileSystem fs = outputPath.getFileSystem(baseConf);
+
+        for (int iter = 0; iter < iterations; iter++) {
+            if (iter > 0) {
+                theta = readTheta(outputPath, numParams, baseConf);
+            }
+            if (fs.exists(outputPath)) {
+                fs.delete(outputPath, true);
+            }
+
+            Configuration conf = new Configuration(baseConf);
+            conf.setInt("num_params", numParams);
+            conf.setDouble("alpha", alpha);
+            for (int j = 0; j < numParams; j++) {
+                conf.setDouble("theta" + j, theta[j]);
+            }
+
+            Job job = Job.getInstance(conf, "LogisticRegression - Iteration " + (iter + 1));
+            job.setJarByClass(Driver.class);
+            FileInputFormat.setInputPaths(job, inputPath);
+            FileOutputFormat.setOutputPath(job, outputPath);
+            job.setMapperClass(thetaMAP.class);
+            job.setReducerClass(thetaREDUCE.class);
+            job.setNumReduceTasks(1);
+            job.setMapOutputKeyClass(Text.class);
+            job.setMapOutputValueClass(Text.class);
+            job.setOutputKeyClass(Text.class);
+            job.setOutputValueClass(DoubleWritable.class);
+
+            if (!job.waitForCompletion(true)) {
+                throw new IOException("LogisticRegression job failed at iteration " + (iter + 1));
+            }
+        }
+
+        return iterations > 0 ? readTheta(outputPath, numParams, baseConf) : theta;
+    }
+
+    public static void main(String[] args) throws IOException, InterruptedException, ClassNotFoundException {
+        if (args.length != 5) {
+            System.err.println("Usage: Driver <numFeatures> <alpha> <iterations> <inputPath> <outputPath>");
+            System.exit(1);
+        }
+        int numFeatures = Integer.parseInt(args[0]);
+        double alpha = Double.parseDouble(args[1]);
+        int iterations = Integer.parseInt(args[2]);
+        run(new Configuration(), numFeatures, alpha, iterations, new Path(args[3]), new Path(args[4]));
+    }
 }
