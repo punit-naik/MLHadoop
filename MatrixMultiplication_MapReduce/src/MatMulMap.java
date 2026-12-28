@@ -1,53 +1,55 @@
 import java.io.IOException;
+
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Mapper;
 
-
+/**
+ * Emits row vectors of matrix {@code A} (m x n) and column vectors of matrix {@code B} (n x p)
+ * keyed by target output coordinates {@code (i,j)}.
+ */
 public class MatMulMap extends Mapper<LongWritable, Text, Text, Text> {
-	public static int m=0,n=0,p=0;
-	@Override
-	public void setup(Context context) throws IOException, InterruptedException{
-		m = Integer.parseInt(context.getConfiguration().get("m"));
-		n = Integer.parseInt(context.getConfiguration().get("n"));
-		p = Integer.parseInt(context.getConfiguration().get("p"));
-	}
-	public void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
-		Text Key = new Text();
-		Text Value = new Text();
-		String line = value.toString();
-		String[] val = line.split("\\,");
-		if(val[0].contentEquals("A")){
-			for(int x=0;x<p;x++){
-				String s="";
-				Key.set(val[val.length-1]+","+x);
-				for(int i=0;i<val.length-1;i++){
-					if(i<val.length-2){
-						s=s.concat(val[i]+",");
-					}
-					else{
-						s=s.concat(val[i]);
-					}
-				}
-				Value.set(s);
-				context.write(Key, Value);
-			}
-		}
-		else{
-			for(int y=0;y<m;y++){
-				String s="";
-				Key.set(y+","+val[val.length-1]);
-				for(int i=0;i<val.length-1;i++){
-					if(i<val.length-2){
-						s=s.concat(val[i]+",");
-					}
-					else{
-						s=s.concat(val[i]);
-					}
-				}
-				Value.set(s);
-				context.write(Key, Value);
-			}
-		}
-	}
+
+    private int m;
+    private int n;
+    private int p;
+
+    @Override
+    public void setup(Context context) {
+        this.m = context.getConfiguration().getInt("m", 0);
+        this.n = context.getConfiguration().getInt("n", 0);
+        this.p = context.getConfiguration().getInt("p", 0);
+    }
+
+    @Override
+    public void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
+        String line = value.toString().trim();
+        if (line.isEmpty()) {
+            return;
+        }
+        String[] val = line.split(",");
+        if (val.length != this.n + 2) {
+            throw new IOException("Expected " + (this.n + 2) + " comma-separated tokens (<A|B>,n values,index), got: " + line);
+        }
+
+        String tag = val[0].trim();
+        String index = val[val.length - 1].trim();
+        StringBuilder sb = new StringBuilder(tag);
+        for (int i = 1; i < val.length - 1; i++) {
+            sb.append(',').append(val[i].trim());
+        }
+        Text outVal = new Text(sb.toString());
+
+        if ("A".equals(tag)) {
+            for (int col = 0; col < this.p; col++) {
+                context.write(new Text(index + "," + col), outVal);
+            }
+        } else if ("B".equals(tag)) {
+            for (int row = 0; row < this.m; row++) {
+                context.write(new Text(row + "," + index), outVal);
+            }
+        } else {
+            throw new IOException("Matrix tag must be 'A' or 'B', got: " + tag);
+        }
+    }
 }

@@ -1,7 +1,23 @@
-The input stores the two matrices to be multiplied in a file.
+# MatrixMultiplication_MapReduce
 
-Each line is a row of a matrix. The first value of each row names the matrix and the last value is the row number of the matrix (starts from 0).
+Multiplies matrix `A` (`m × n`) and matrix `B` (`n × p`) on Apache Hadoop MapReduce.
 
-In this case, the first matrix is stored normally and the second matrix is stored as the transpose.
+## Input Format
 
-This way of storing reduces the filesize and helps the algorithm complete at a faster rate.
+- Rows of `A`: `A,a_i0,a_i1,...,a_i{n-1},i`
+- Columns of `B`: `B,b_0j,b_1j,...,b_{n-1}j,j`
+
+## Build & Test
+
+```bash
+mvn -pl MatrixMultiplication_MapReduce test
+```
+
+## Usage
+
+```bash
+hadoop jar MatrixMultiplication_MapReduce/target/matrix-multiplication-mr-1.0.0-SNAPSHOT.jar \
+  MatMulDriver <m> <n> <p> <inputPath> <outputPath>
+```
+
+Outputs `i,j,value` for every cell of `C = A × B`.
