@@ -63,6 +63,12 @@ hadoop jar LogisticRegression_MapReduce/target/logistic-regression-mr-1.0.0-SNAP
   Driver 8 0.0001 20 /input/diabetes.txt /output/logreg
 ```
 
+## Scaling Notes for Large Datasets
+
+- **In-mapper aggregation:** `thetaMAP` emits only `d + 1` summary records per split regardless of input size.
+- **DistributedCache parameters:** Current `theta` values are staged in HDFS and distributed via `job.addCacheFile(...)` (removed automatically in `finally`).
+- **Exact batch updates:** Global sums of gradients and counts produce exact batch gradient steps across any split layout.
+
 ## Notes
 
 - Branching the sigmoid computation for `z >= 0` vs `z < 0` prevents `Math.exp()` overflow on large magnitudes.

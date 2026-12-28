@@ -62,6 +62,12 @@ hadoop jar LinearRegression_MapReduce/target/linear-regression-mr-1.0.0-SNAPSHOT
   Driver 1 0.02 40 /input/linear.txt /output/linreg
 ```
 
+## Scaling Notes for Large Datasets
+
+- **In-mapper aggregation:** `thetaMAP` emits only `d + 1` summary records per split instead of one record per training example, minimizing shuffle volume.
+- **DistributedCache parameters:** Current `theta` values are staged to a temporary HDFS file and distributed via `job.addCacheFile(...)` (cleaned up automatically in `finally`), avoiding `job.xml` bloat on high-dimensional models.
+- **Exact batch updates:** Summing both `gradSum` and `sampleCount` guarantees identical updates regardless of how many splits or mappers run.
+
 ## Notes
 
 - Choose `alpha` small enough for the scale of your feature values; unscaled large features require a smaller learning rate to avoid divergence.

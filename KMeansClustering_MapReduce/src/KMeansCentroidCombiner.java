@@ -9,27 +9,38 @@ import org.apache.hadoop.mapreduce.Reducer;
  */
 public class KMeansCentroidCombiner extends Reducer<Text, Text, Text, Text> {
 
+    /** Accumulates weighted coordinate sums and total point count from {@code "x,y,...|w"} entries. */
+    static final class VectorAccumulator {
+        double[] sums;
+        long count;
+
+        void addAll(Iterable<Text> values) {
+            for (Text val : values) {
+                String[] parts = val.toString().split("\\|");
+                String[] coords = parts[0].split(",");
+                long weight = parts.length > 1 ? Long.parseLong(parts[1]) : 1L;
+                if (this.sums == null) {
+                    this.sums = new double[coords.length];
+                }
+                for (int d = 0; d < coords.length; d++) {
+                    this.sums[d] += Double.parseDouble(coords[d]);
+                }
+                this.count += weight;
+            }
+        }
+
+        boolean isEmpty() {
+            return this.sums == null || this.count == 0L;
+        }
+    }
+
     @Override
     public void reduce(Text key, Iterable<Text> values, Context context)
             throws IOException, InterruptedException {
-        double[] sums = null;
-        long count = 0L;
-
-        for (Text val : values) {
-            String[] parts = val.toString().split("\\|");
-            String[] coords = parts[0].split(",");
-            long w = parts.length > 1 ? Long.parseLong(parts[1]) : 1L;
-            if (sums == null) {
-                sums = new double[coords.length];
-            }
-            for (int d = 0; d < coords.length; d++) {
-                sums[d] += Double.parseDouble(coords[d]);
-            }
-            count += w;
-        }
-
-        if (sums != null && count > 0) {
-            context.write(key, new Text(KMeansCentroidCalculationMap.formatVector(sums) + "|" + count));
+        VectorAccumulator acc = new VectorAccumulator();
+        acc.addAll(values);
+        if (!acc.isEmpty()) {
+            context.write(key, new Text(KMeansCentroidCalculationMap.formatVector(acc.sums) + "|" + acc.count));
         }
     }
 }

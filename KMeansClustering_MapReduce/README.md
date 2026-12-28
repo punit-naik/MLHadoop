@@ -53,6 +53,12 @@ hadoop jar KMeansClustering_MapReduce/target/kmeans-clustering-mr-1.0.0-SNAPSHOT
   3 2 /input/points.txt /output/kmeans 100
 ```
 
+## Scaling Notes for Large Datasets
+
+- **Shared `VectorAccumulator`:** Both `KMeansCentroidCombiner` and `KMeansCentroidCalculationReduce` share the same weighted coordinate accumulator, keeping shuffle traffic at `O(K)` vectors per mapper split.
+- **Exact weighted means:** Combining `<sumVector>|<count>` preserves exact global centroids even when input splits contain wildly different point counts.
+- **Iteration cap:** `maxIterations` (default `100`) prevents unbounded runs on oscillating datasets.
+
 ## Notes
 
 - Uses Euclidean distance (`sqrt(sum((a_d - b_d)^2))`) rather than signed coordinate sums so equal-and-opposite movements cannot trigger premature convergence.
