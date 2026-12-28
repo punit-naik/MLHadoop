@@ -1,67 +1,66 @@
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.HashMap;
-import org.apache.hadoop.fs.FileSystem;
-import org.apache.hadoop.fs.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Reducer;
 
+/**
+ * Job 1 reducer: computes the global item-item co-occurrence matrix {@code C} and emits
+ * predicted scores {@code itemId,userId;score} for every unrated {@code (user, item)} pair.
+ */
+public class RecReduce extends Reducer<Text, Text, NullWritable, Text> {
 
-public class RecReduce extends Reducer<Text, Text, Text, Text>{
-	public static String delimiter=null;
-	@Override
-	public void setup(Context context){
-		delimiter=context.getConfiguration().get("delimiter");
-	}
-	@Override
-	public void reduce(Text key, Iterable<Text> values, Context context) throws IOException, InterruptedException{
-		int n=0;
-		if(n==0){
-			FileSystem hdfs= FileSystem.get(context.getConfiguration());
-			BufferedReader br = new BufferedReader(new InputStreamReader(hdfs.open(new Path(context.getConfiguration().get("outFile")))));
-			String line=null;
-			while((line=br.readLine())!=null){
-				String[] parts=line.replaceAll("\n", "").split(delimiter);
-				if((key.toString().split(delimiter)[0]).contentEquals(parts[0])){
-					n=Integer.parseInt(parts[1]);
-					break;
-				}
-			}
-			br.close();
-			hdfs.close();
-		}
-		String[] value=null;
-		double pref=0;
-		HashMap<Integer, Float> hashA = new HashMap<Integer, Float>();
-		HashMap<Integer, Float> hashB = new HashMap<Integer, Float>();
-		for (Text val : values) {
-			if(val.toString().contains(",")){
-				value = val.toString().split(",");
-				if (value[0].equals("A")) {
-					for(int z=1;z<=n;z++){
-						hashA.put(z, Float.parseFloat(value[z]));}
-				} else{
-					for(int a=1;a<=n;a++){
-						hashB.put(a, Float.parseFloat(value[a]));}
-				}
-			}
-			else{
-				pref=Double.parseDouble(val.toString());
-			}
-		}
-		float result = 0.0f;
-		float a_ij;
-		float b_jk;
-		for (int j=1;j<=n;j++) {
-			a_ij = hashA.containsKey(j) ? hashA.get(j) : 0.0f;
-			b_jk = hashB.containsKey(j) ? hashB.get(j) : 0.0f;
-			result +=a_ij*b_jk;
-		}
-		if(pref==0.0){
-			context.write(null, new Text(key.toString() + ";" + Float.toString(result)));
-		}
-		//delimiter=null;
-		n=0;
-	}
+    @Override
+    public void reduce(Text key, Iterable<Text> values, Context context)
+            throws IOException, InterruptedException {
+        List<String> lines = new ArrayList<>();
+        TreeSet<Integer> users = new TreeSet<>();
+        TreeSet<Integer> items = new TreeSet<>();
+        Map<Integer, Map<Integer, Double>> ratingsByUser = new HashMap<>();
+
+        for (Text value : values) {
+            String line = value.toString().trim();
+            if (line.isEmpty()) {
+                continue;
+            }
+            String[] parts = line.split(",");
+            if (parts.length < 3) {
+                continue;
+            }
+            int user = Integer.parseInt(parts[0].trim());
+            int item = Integer.parseInt(parts[1].trim());
+            double rating = Double.parseDouble(parts[2].trim());
+            lines.add(user + "," + item + "," + rating);
+            users.add(user);
+            items.add(item);
+            ratingsByUser.computeIfAbsent(user, k -> new HashMap<>()).put(item, rating);
+        }
+
+        if (lines.isEmpty()) {
+            return;
+        }
+
+        TreeMap<Integer, TreeMap<Integer, Integer>> coOc = get_co_oc_mat.buildNested(lines);
+
+        for (int user : users) {
+            Map<Integer, Double> userRatings = ratingsByUser.getOrDefault(user, Map.of());
+            for (int item : items) {
+                if (userRatings.containsKey(item)) {
+                    continue; // Already rated by this user.
+                }
+                TreeMap<Integer, Integer> row = coOc.get(item);
+                double score = 0.0;
+                for (Map.Entry<Integer, Double> rated : userRatings.entrySet()) {
+                    score += row.getOrDefault(rated.getKey(), 0) * rated.getValue();
+                }
+                context.write(NullWritable.get(), new Text(item + "," + user + ";" + score));
+            }
+        }
+    }
 }

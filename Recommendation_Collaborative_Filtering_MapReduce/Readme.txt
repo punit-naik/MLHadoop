@@ -1,11 +1,28 @@
-This is an Algorithm which generates Recommendations for users by using the Collaborative Filtering technique.
+# Recommendation_Collaborative_Filtering_MapReduce
 
-This algorithm takes in four arguments, namely:
+Two-stage item-based collaborative filtering recommender using item-item co-occurrence matrices on Apache Hadoop MapReduce.
 
-1. args[0]: The path which will store the value "n" for a particular task_id. It also the "n" part of matrices co_oc_mat and user_scoring_mat where co_oc_mat has dimensions of m x n and sorted_user_scoring_mat has dimensions n x p.
+## Input Format
 
-2. args[1]: The path to the input.
+Comma-separated `<userId>,<itemId>,<rating>` records:
 
-3. args[2]: The intermediate output of the program which is also the input to the final MR Job.
+```text
+1,101,5.0
+1,102,3.0
+2,101,2.0
+```
 
-4. args[3]: The final output path which will contain recommendations for users. Each group of users will be identified by their task_IDs.
+## Build & Test
+
+```bash
+mvn -pl Recommendation_Collaborative_Filtering_MapReduce test
+```
+
+## Usage
+
+```bash
+hadoop jar Recommendation_Collaborative_Filtering_MapReduce/target/recommendation-cf-mr-1.0.0-SNAPSHOT.jar \
+  RecDriver <inputPath> <midOutputPath> <finalOutputPath>
+```
+
+The legacy 4-argument form (`<unusedMetaDir> <inputPath> <midOutputPath> <finalOutputPath>`) is also accepted. Job 1 computes global item-item co-occurrences and predicted scores for unrated items (without shared-file races or `FileSystem.close()` bugs), and Job 2 outputs each user's highest-scoring recommendation as `<userId>\t<itemId>,<score>`.

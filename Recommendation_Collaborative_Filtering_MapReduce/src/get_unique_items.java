@@ -1,15 +1,23 @@
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.Collections;
+import java.util.List;
+import java.util.TreeSet;
 
-public class get_unique_items{
-	public ArrayList<Integer> get(ArrayList<String> vals, int a){
-		ArrayList<Integer> items=new ArrayList<Integer>();
-		ArrayList<Integer> unique_items=new ArrayList<Integer>();
-		for(int i=0;i<a;i++){
-			String[] tokens=vals.get(i).split("\\,");
-			items.add(Integer.parseInt(tokens[1]));
-		}
-		unique_items=new ArrayList<Integer>(new LinkedHashSet<Integer>(items));
-		return unique_items;
-	}
+public class get_unique_items {
+
+    public ArrayList<Integer> get(List<String> vals, int count) {
+        TreeSet<Integer> items = new TreeSet<>();
+        int limit = Math.min(count, vals.size());
+        for (int i = 0; i < limit; i++) {
+            String[] tokens = vals.get(i).trim().split(",");
+            if (tokens.length >= 2) {
+                items.add(Integer.parseInt(tokens[1].trim()));
+            }
+        }
+        return new ArrayList<>(items);
+    }
+
+    public ArrayList<Integer> get(ArrayList<String> vals, int count) {
+        return get((List<String>) vals, count);
+    }
 }
