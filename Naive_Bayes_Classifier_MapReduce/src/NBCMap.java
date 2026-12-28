@@ -1,67 +1,90 @@
 import java.io.IOException;
 import java.util.HashMap;
-import java.util.Map.Entry;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 
 import org.apache.hadoop.io.IntWritable;
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Mapper;
 
-public class NBCMap extends Mapper<LongWritable, Text, IntWritable, Text>{
-	public static String output_key;
-	public static String[] test_input=null;
-	public static int count=0;
-	public static HashMap<String,Integer> inputs=new HashMap<String,Integer>();
-	public static double output_value=Double.NEGATIVE_INFINITY;
-	public static HashMap<String,Double> output= new HashMap<String,Double>();
-	public static HashMap<String,Double> outcome_count= new HashMap<String,Double>();
-	public static HashMap<String,Double> features_count= new HashMap<String,Double>();
-	public void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
-		if(test_input==null)
-			test_input=context.getConfiguration().get("test_input").split("\\,");
-		String[] input=value.toString().split("\\,");
-		for(int j=0;j<input.length;j++){
-			if(j==input.length-1){
-				if(outcome_count.containsKey(input[j]))
-					outcome_count.put(input[j], outcome_count.get(input[j])+1);
-				else
-					outcome_count.put(input[j], (double) 1);
-			}
-			else{
-				if(input[j].contentEquals(test_input[j])){
-					if(!inputs.containsKey(j+","+input[j]))
-						inputs.put(j+","+input[j], 0);
-					if(features_count.containsKey(j+","+input[j]+"|"+input[input.length-1]))
-						features_count.put(j+","+input[j]+"|"+input[input.length-1], features_count.get(j+","+input[j]+"|"+input[input.length-1])+1);
-					else
-						features_count.put(j+","+input[j]+"|"+input[input.length-1], (double) 1);
-				}
-			}
-		}
-		++count;
-	}
-	public void cleanup(Context context) throws IOException, InterruptedException{
-		
-		for(Entry<String,Double> o_c:outcome_count.entrySet()){
-			String output_class=o_c.getKey();
-			for(Entry<String,Integer> i:inputs.entrySet()){
-				if(!features_count.containsKey(i.getKey()+"|"+output_class))
-					features_count.put(i.getKey()+"|"+output_class, (double) 0);
-			}
-			double output_class_count=o_c.getValue();
-			double probability=output_class_count/count;
-			for(Entry<String,Double> f_c:features_count.entrySet()){
-				if(f_c.getKey().split("\\|")[1].contentEquals(output_class))
-					probability=probability*(f_c.getValue()/output_class_count);
-			}
-			output.put(output_class, probability);
-		}
-		for(Entry<String,Double> o:output.entrySet()){
-			if(o.getValue()>output_value){
-				output_value=o.getValue();
-				output_key=o.getKey();
-			}
-		}
-		context.write(new IntWritable(1),new Text(output_key));
-	}
+/**
+ * Collects global sufficient statistics per input split for multinomial/categorical
+ * Naive Bayes with Laplace (+1) smoothing.
+ *
+ * <p>Emitted records under key {@code 1}:
+ * <ul>
+ *   <li>{@code TOTAL\t<count>}</li>
+ *   <li>{@code CLASS\t<label>\t<count>}</li>
+ *   <li>{@code FEAT\t<featIdx>\t<label>\t<count>} (only when training value matches test input)</li>
+ *   <li>{@code VOCAB\t<featIdx>\t<featVal>} (distinct observed values per feature for smoothing)</li>
+ * </ul>
+ */
+public class NBCMap extends Mapper<LongWritable, Text, IntWritable, Text> {
+
+    private static final IntWritable ONE = new IntWritable(1);
+
+    private String[] testInput;
+    private long totalRows;
+    private Map<String, Long> classCounts;
+    private Map<String, Long> featClassCounts;
+    private Map<Integer, Set<String>> vocabByFeature;
+
+    @Override
+    public void setup(Context context) {
+        String raw = context.getConfiguration().get("test_input", "");
+        this.testInput = raw.split(",");
+        for (int i = 0; i < this.testInput.length; i++) {
+            this.testInput[i] = this.testInput[i].trim();
+        }
+        this.totalRows = 0L;
+        this.classCounts = new HashMap<>();
+        this.featClassCounts = new HashMap<>();
+        this.vocabByFeature = new HashMap<>();
+    }
+
+    @Override
+    public void map(LongWritable key, Text value, Context context) {
+        String line = value.toString().trim();
+        if (line.isEmpty()) {
+            return;
+        }
+        String[] cols = line.split(",");
+        if (cols.length < 2) {
+            return;
+        }
+        String label = cols[cols.length - 1].trim();
+        this.totalRows++;
+        this.classCounts.merge(label, 1L, Long::sum);
+
+        int numFeatures = cols.length - 1;
+        for (int j = 0; j < numFeatures; j++) {
+            String featVal = cols[j].trim();
+            this.vocabByFeature.computeIfAbsent(j, k -> new HashSet<>()).add(featVal);
+            if (j < this.testInput.length && featVal.equals(this.testInput[j])) {
+                this.featClassCounts.merge(j + "\t" + label, 1L, Long::sum);
+            }
+        }
+    }
+
+    @Override
+    public void cleanup(Context context) throws IOException, InterruptedException {
+        if (this.totalRows == 0L) {
+            return;
+        }
+        context.write(ONE, new Text("TOTAL\t" + this.totalRows));
+        for (Map.Entry<String, Long> e : this.classCounts.entrySet()) {
+            context.write(ONE, new Text("CLASS\t" + e.getKey() + "\t" + e.getValue()));
+        }
+        for (Map.Entry<String, Long> e : this.featClassCounts.entrySet()) {
+            context.write(ONE, new Text("FEAT\t" + e.getKey() + "\t" + e.getValue()));
+        }
+        for (Map.Entry<Integer, Set<String>> e : this.vocabByFeature.entrySet()) {
+            int featIdx = e.getKey();
+            for (String v : e.getValue()) {
+                context.write(ONE, new Text("VOCAB\t" + featIdx + "\t" + v));
+            }
+        }
+    }
 }

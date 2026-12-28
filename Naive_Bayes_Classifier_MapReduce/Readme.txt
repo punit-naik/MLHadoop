@@ -1,14 +1,27 @@
-This is implementation of Naive Bayes Classifier on Hadoop using MapReduce.
+# Naive_Bayes_Classifier_MapReduce
 
-The example input that I have used in this project is file which tells us about a student's activity given certain factors.
-So the factors are (in order): Deadline?, Is there a Party?, Is he/she lazy? and finally the output is Activity.
+Categorical Naive Bayes classifier using **global sufficient statistics** and **Laplace (+1) smoothing** in log-probability space on Apache Hadoop MapReduce.
 
-The correct output for this example has also been uploaded.
- 
-The algorihm takes in three arguments:
+## Input Format
 
-1. The test input as a string of comma separated values for which you want to predict the activity for that particular person.
+Comma-separated categorical feature values with the class label in the last column:
 
-2. The path for the input.
+```text
+Urgent,Yes,Yes,Party
+Near,No,Yes,TV
+```
 
-3. The path for the output.
+## Build & Test
+
+```bash
+mvn -pl Naive_Bayes_Classifier_MapReduce test
+```
+
+## Usage
+
+```bash
+hadoop jar Naive_Bayes_Classifier_MapReduce/target/naive-bayes-classifier-mr-1.0.0-SNAPSHOT.jar \
+  NBCDriver <commaSeparatedTestFeatures> <trainingPath> <outputPath>
+```
+
+Mappers aggregate partial counts per split; the reducer sums them globally and applies Laplace smoothing so unseen feature values never zero out or skip probabilities.
