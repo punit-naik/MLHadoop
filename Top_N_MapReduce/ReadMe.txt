@@ -1,11 +1,22 @@
-This is a MapReduce implementation of the 'Top N' algorithm. It finds top 'N' items based on their corresponding value.
+# Top_N_MapReduce
 
-This algorithm expects 3 arguments:
+Finds the exact global top-`N` keys by summed integer value across Apache Hadoop MapReduce splits.
 
-1. N i.e. the 'N' part of the 'Top N' algorithm
-2. The input path
-3. The output path
+## Input Format
 
-The input provided in this example is just a csv file with two comma-separated values which are the item and its value respectively. The top 'N' items here are found based on their aggregated values.
+One `<key>,<integerCount>` entry per line (keys may contain commas, `=`, `{`, or `}` because the last comma separates the count).
 
-NOTE: In the example output, I have set n = 5
+## Build & Test
+
+```bash
+mvn -pl Top_N_MapReduce test
+```
+
+## Usage
+
+```bash
+hadoop jar Top_N_MapReduce/target/top-n-mr-1.0.0-SNAPSHOT.jar \
+  Top_N_Driver <N> <inputPath> <outputPath>
+```
+
+Mappers sum counts locally without premature truncation; the reducer sums globally and outputs strictly the top `N` entries (`key,total`) sorted by descending count.
