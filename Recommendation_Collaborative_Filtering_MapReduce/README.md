@@ -7,9 +7,9 @@ Two-stage **item-based collaborative filtering** recommender using an item-item 
 1. **Item-Item Co-occurrence Matrix (`C`)** — Entry `C[i][j]` counts how many users rated both item `i` and item `j` (diagonal `C[i][i]` counts how many users rated item `i`).
 2. **Predicted Preference Score** — For every user `u` and unrated item `i`:
 
-```text
-score(u, i) = sum_{j rated by u} C[i][j] * R[u][j]
-```
+   ```text
+   score(u, i) = sum_{j rated by u} C[i][j] * R[u][j]
+   ```
 
 3. **Top Recommendation** — Recommends the unrated item `i` with the highest predicted `score(u, i)` for each user (ties broken by smallest numeric `itemId`).
 
@@ -46,7 +46,7 @@ score(u, i) = sum_{j rated by u} C[i][j] * R[u][j]
 - **Job 2 Output (`finalOutputPath`):** Tab-separated user ID and top recommended `itemId,score`:
 
 ```text
-1	104,16.5
+1 104,16.5
 ```
 
 ## CLI Arguments

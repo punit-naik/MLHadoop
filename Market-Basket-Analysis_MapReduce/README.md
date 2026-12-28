@@ -23,9 +23,9 @@ crackers,bread
 - **Output:** Tab-separated canonical itemset and global support count:
 
 ```text
-bread,crackers	5
-butter,coke	3
-coffee,crackers	2
+bread,crackers 5
+butter,coke 3
+coffee,crackers 2
 ```
 
 ## CLI Arguments

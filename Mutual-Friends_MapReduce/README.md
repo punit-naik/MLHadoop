@@ -26,9 +26,9 @@ No combiner is configured because the reducer output format (`friends|count` or 
 - **Output:** Tab-separated canonical user pair and mutual friends with count:
 
 ```text
-100,200	300,400|2
-100,300	200,400,500|3
-100,600	null
+100,200 300,400|2
+100,300 200,400,500|3
+100,600 null
 ```
 
 ## CLI Arguments

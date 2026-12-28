@@ -28,9 +28,9 @@ LineIndexer solves this with two MapReduce jobs and a driver-side prefix-sum (sc
 - **Output:** Tab-separated zero-based index and original line content:
 
 ```text
-0	first line
-1	second line
-2	third line
+0 first line
+1 second line
+2 third line
 ```
 
 ## Project Structure

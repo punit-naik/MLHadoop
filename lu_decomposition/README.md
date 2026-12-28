@@ -16,10 +16,10 @@ Decomposes a square matrix `A` into a unit lower triangular matrix `L` and an up
 Input rows use 0-indexed tab-separated row numbers with comma-separated numeric values:
 
 ```text
-0	1,5,0,0
-1	2,12,5,0
-2	0,4,13,5
-3	0,0,6,11
+0 1,5,0,0
+1 2,12,5,0
+2 0,4,13,5
+3 0,0,6,11
 ```
 
 Final outputs are written to `<outputPath>-merged/lower/part-r-00000` and `<outputPath>-merged/upper/part-r-00000`.

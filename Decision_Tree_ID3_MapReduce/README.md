@@ -36,9 +36,9 @@ Near,Yes,Yes,Party
 - **Output:** Tab-separated condition path and predicted class label (`ALL` for single-node/pure/majority trees):
 
 ```text
-f1=No & f0=Near & f2=No	Study
-f1=No & f0=Near & f2=Yes	TV
-f1=Yes	Party
+f1=No & f0=Near & f2=No Study
+f1=No & f0=Near & f2=Yes TV
+f1=Yes Party
 ```
 
 ## CLI Arguments
