@@ -1,45 +1,79 @@
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.io.NullWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Job;
 import org.apache.hadoop.mapreduce.lib.input.FileInputFormat;
 import org.apache.hadoop.mapreduce.lib.output.FileOutputFormat;
 
+/** Driver for K-Nearest Neighbors classification on Apache Hadoop MapReduce. */
 public class Driver {
-	public static void main(String[] args) throws IOException, InterruptedException, ClassNotFoundException {
-		int num_features=0;
-		Configuration conf=new Configuration();
-		FileSystem hdfs=FileSystem.get(conf);
-		//args[0] is the path to the file which has features of the input waiting to be classified.
-		BufferedReader br = new BufferedReader(new InputStreamReader(hdfs.open(new Path(args[0]))));
-		String line=null;
-		while((line=br.readLine())!=null){
-			String[] feat=line.toString().split("\\ ");
-			for(int i=0;i<feat.length;i++)
-				conf.setFloat("feat"+i, Float.parseFloat(feat[i]));
-			num_features=feat.length;
-			break;
-		}
-		br.close();
-		hdfs.close();
-		conf.setInt("num_features",num_features);
-		//args[1] is the name of the entity to be classified.
-		conf.set("name",args[1]);
-		Job job = new Job(conf,"KNN Classification MapReduce");
-		job.setJarByClass(Driver.class);
-		//args[2] is the path to the input file which will be used for training.
-		FileInputFormat.setInputPaths(job, new Path(args[2]));
-		//args[3] is the path to the output file.
-		FileOutputFormat.setOutputPath(job, new Path(args[3]));
-		job.setMapperClass(Map.class);
-		//job.setCombinerClass(Reduce.class);
-		job.setReducerClass(Reduce.class);
-		job.setOutputKeyClass(Text.class);
-		job.setOutputValueClass(Text.class);
-		job.waitForCompletion(true);
-	}
+
+    public static boolean run(Configuration baseConf,
+                              Path queryFile,
+                              String entityName,
+                              Path trainingPath,
+                              Path outputPath,
+                              int k)
+            throws IOException, InterruptedException, ClassNotFoundException {
+
+        Configuration conf = new Configuration(baseConf);
+        FileSystem fs = queryFile.getFileSystem(conf);
+        int numFeatures = 0;
+
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(fs.open(queryFile), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) {
+                    continue;
+                }
+                String[] feat = trimmed.split("\\s+");
+                numFeatures = feat.length;
+                for (int i = 0; i < numFeatures; i++) {
+                    conf.setDouble("feat" + i, Double.parseDouble(feat[i]));
+                }
+                break;
+            }
+        }
+
+        if (numFeatures == 0) {
+            throw new IOException("Query file is empty: " + queryFile);
+        }
+        conf.setInt("num_features", numFeatures);
+        conf.setInt("k", k);
+        conf.set("name", entityName);
+
+        Job job = Job.getInstance(conf, "KNN Classification MapReduce");
+        job.setJarByClass(Driver.class);
+        FileInputFormat.setInputPaths(job, trainingPath);
+        FileOutputFormat.setOutputPath(job, outputPath);
+        job.setMapperClass(Map.class);
+        job.setReducerClass(Reduce.class);
+        job.setNumReduceTasks(1);
+        job.setMapOutputKeyClass(Text.class);
+        job.setMapOutputValueClass(Text.class);
+        job.setOutputKeyClass(NullWritable.class);
+        job.setOutputValueClass(Text.class);
+
+        return job.waitForCompletion(true);
+    }
+
+    public static void main(String[] args) throws IOException, InterruptedException, ClassNotFoundException {
+        if (args.length < 4 || args.length > 5) {
+            System.err.println("Usage: Driver <queryFile> <entityName> <trainingPath> <outputPath> [k=3]");
+            System.exit(1);
+        }
+        int k = args.length >= 5 ? Integer.parseInt(args[4]) : 3;
+        boolean ok = run(new Configuration(), new Path(args[0]), args[1],
+                new Path(args[2]), new Path(args[3]), k);
+        System.exit(ok ? 0 : 1);
+    }
 }

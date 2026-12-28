@@ -1,12 +1,23 @@
-Iris database has been used as the input.
+# KNN_MapReduce
 
-In this example, 3 nearest neighbours are used in the map phase. In the reduce phase, the dominant class is selected from all the classes sent by the mappers.
+Distributed K-Nearest Neighbors (KNN) classifier implemented on Apache Hadoop MapReduce.
 
-If the data size is very large, you can disable the reduction proces by setting the number of reduce tasks to zero and then run a new MapReduce job on the data which was the input to the reducer of the old job and then include the same logic, which was used in the reducer of the old job, in the mapper and reducer of the new job to find the dominant class of the input.
+## Input Format
 
-This algorithms takes in 4 arguments as follows:
+- Query file: space-separated numeric feature values on a single line (e.g., `5.1 3.5 1.4 0.2`).
+- Training file: space-separated numeric features followed by the class label (optional surrounding quotes stripped).
 
-1. The input file waiting to be classified (features separated by whitespaces in a single file)
-2. The name of the input entity to be classified
-3. The input (training) dataset
-4. The output
+## Build & Test
+
+```bash
+mvn -pl KNN_MapReduce test
+```
+
+## Usage
+
+```bash
+hadoop jar KNN_MapReduce/target/knn-mr-1.0.0-SNAPSHOT.jar \
+  Driver <queryFile> <entityName> <trainingPath> <outputPath> [k=3]
+```
+
+Each mapper emits its local top-`k` `(distance, label)` pairs; the single reducer merges them globally using numeric distance ordering and breaks ties in favor of the closest neighbor.
