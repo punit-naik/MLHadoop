@@ -41,5 +41,6 @@ hadoop jar lu_decomposition/target/lu-decomposition-legacy-1.0.0-SNAPSHOT.jar \
 ## Differences from `LUDecomposition`
 
 - Runs an extra `FindNthRow` MapReduce job on every iteration instead of scanning the previous output directly from the driver.
+- Passes pivot rows via `Configuration` instead of the distributed cache and does not clean up `*-run-*` intermediate directories automatically.
 - Does not reject zero pivots before launching the elimination job (fails inside `lud_mapper` instead).
-- For new work, use [LUDecomposition](../LUDecomposition/README.md).
+- For new or large-matrix work, use [LUDecomposition](../LUDecomposition/README.md).

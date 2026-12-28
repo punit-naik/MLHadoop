@@ -80,6 +80,13 @@ hadoop jar LineIndexer/target/line-indexer-1.0.0-SNAPSHOT.jar \
   /input/hugefile.txt /tmp/lineindexer-work /output/indexed-file true
 ```
 
+## Scaling Notes for Large Files
+
+- **Job 1 overhead:** Zero shuffle (`numReduceTasks=0`); emits exactly one record per `FileSplit`.
+- **Job 2 memory:** Each mapper keeps only `O(numSplits)` entries in memory for `offsetMap` (never the file contents).
+- **Temp cleanup:** Deletes `tempDir` after Job 2 succeeds unless `lineindexer.keep.temp=true` is set in Hadoop configuration.
+- **Avoid the single-reducer bottleneck:** Pass `sortedOutput=false` on multi-terabyte files to stay 100% map-only.
+
 ## Key Properties and Limitations
 
 - Handles arbitrary filenames (including filenames containing underscores), multi-file directories without offset collisions, and multi-split files.

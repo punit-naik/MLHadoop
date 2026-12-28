@@ -62,6 +62,7 @@ public class LineIndexerTest {
         Path outputDir = new Path(new File(tmp.getRoot(), "out_custom").toURI());
 
         assertTrue(LineIndexerDriver.run(localConf(), new Path(inputFile.toURI()), tempDir, outputDir, true));
+        assertTrue("Expected tempDir to be cleaned up by default", !new File(tempDir.toUri()).exists());
 
         List<String> out = Files.readAllLines(new File(new File(tmp.getRoot(), "out_custom"), "part-r-00000").toPath(),
                 StandardCharsets.UTF_8);

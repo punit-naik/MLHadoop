@@ -17,22 +17,26 @@ public class SplitLineCountMapper
 
     private long lineCount = 0;
     private String splitId;
+    private final Text outKey = new Text();
+    private final LongWritable outVal = new LongWritable();
 
     @Override
     protected void setup(Context context) {
         FileSplit split = (FileSplit) context.getInputSplit();
-        splitId = OffsetFileBuilder.formatSplitId(split.getPath().getName(), split.getStart());
-        lineCount = 0;
+        this.splitId = OffsetFileBuilder.formatSplitId(split.getPath().getName(), split.getStart());
+        this.lineCount = 0;
     }
 
     @Override
     protected void map(LongWritable key, Text value, Context context) {
-        lineCount++;
+        this.lineCount++;
     }
 
     @Override
     protected void cleanup(Context context)
             throws IOException, InterruptedException {
-        context.write(new Text(splitId), new LongWritable(lineCount));
+        this.outKey.set(this.splitId);
+        this.outVal.set(this.lineCount);
+        context.write(this.outKey, this.outVal);
     }
 }
