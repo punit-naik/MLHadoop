@@ -59,6 +59,11 @@ score(u, i) = sum_{j rated by u} C[i][j] * R[u][j]
 
 For backward compatibility, the legacy 4-argument form (`<unusedMetaDir> <inputPath> <midOutputPath> <finalOutputPath>`) is also accepted.
 
+## Scaling Notes for Large Catalogs
+
+- **No shared-file races:** Unlike the original `n.txt` side-channel file, Job 1 computes co-occurrences purely through standard MapReduce shuffle without calling `FileSystem.close()`.
+- **Order-independent matrix construction:** `get_co_oc_mat.buildNested` groups ratings by user and orders IDs numerically.
+
 ## Build, Test, and Run
 
 ```bash

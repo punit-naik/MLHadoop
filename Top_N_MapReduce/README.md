@@ -51,6 +51,11 @@ hadoop jar Top_N_MapReduce/target/top-n-mr-1.0.0-SNAPSHOT.jar \
   Top_N_Driver 5 /input/items.txt /output/top-n
 ```
 
+## Scaling Notes for Large Inputs
+
+- **In-mapper aggregation:** `Top_N_Mapper` emits only one summed record per unique key per split instead of one record per input line.
+- **Bounded `O(N)` heap selection:** `Top_N_Reducer` uses a min-heap (`PriorityQueue`) of size `N` (`O(K log N)` time) instead of sorting all `K` unique keys.
+
 ## Notes
 
 - Empty input files succeed cleanly and produce an empty `part-r-00000`.

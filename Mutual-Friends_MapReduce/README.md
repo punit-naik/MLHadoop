@@ -38,6 +38,11 @@ No combiner is configured because the reducer output format (`friends|count` or 
 | 1 | `inputPath` | HDFS path to adjacency list file or directory |
 | 2 | `outputPath` | HDFS output directory |
 
+## Scaling Notes for Large Graphs
+
+- **Cross-split correctness:** Emitting under canonical pair keys `(min(u,v), max(u,v))` ensures both endpoints meet at the same reducer regardless of input split boundaries.
+- **Non-destructive intersection:** Each reducer creates a fresh `TreeSet` intersection so friend lists are never mutated in place.
+
 ## Build, Test, and Run
 
 ```bash

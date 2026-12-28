@@ -50,6 +50,11 @@ B,3,1,4,1
 | 4 | `inputPath` | HDFS path to matrix input file |
 | 5 | `outputPath` | HDFS output directory |
 
+## Scaling Notes for Large Matrices
+
+- **Primitive `double[]` dot products:** `MatMulReduce` accumulates vectors into primitive arrays instead of boxed `HashMap<Integer, Double>` objects, reducing heap usage and GC pressure.
+- **Shuffle cost:** Each row of `A` is replicated `p` times and each column of `B` is replicated `m` times; for very large sparse matrices, switch to coordinate-entry (`i,k,val`) two-pass multiplication.
+
 ## Build, Test, and Run
 
 ```bash

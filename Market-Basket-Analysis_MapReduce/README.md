@@ -37,6 +37,11 @@ coffee,crackers	2
 | 3 | `groupNum` | Yes | Itemset size `k` (e.g., `2` for pairs, `3` for triples) |
 | 4 | `minSupport` | No | Minimum global count required to emit (default: `2`) |
 
+## Scaling Notes for Large Transactions
+
+- **Combiner safety:** `MBA_Combiner` aggregates counts unconditionally so infrequent local itemsets are never prematurely discarded before global support filtering in `MBA_Reducer`.
+- **Combination growth:** Each basket of `n` unique items emits `C(n, k)` pairs/tuples; consider pruning rare singleton items first on very wide baskets.
+
 ## Build, Test, and Run
 
 ```bash

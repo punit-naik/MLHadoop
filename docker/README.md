@@ -65,10 +65,10 @@ mvn package -DskipTests
 
 | Service | URL / Address |
 | --- | --- |
-| HDFS NameNode UI | [http://localhost:9870](http://localhost:9870) |
-| YARN ResourceManager UI | [http://localhost:8088](http://localhost:8088) |
-| YARN Timeline Server UI | [http://localhost:8188](http://localhost:8188) |
-| MapReduce JobHistory UI | [http://localhost:19888](http://localhost:19888) |
+| HDFS NameNode UI | [NameNode UI](http://localhost:9870) (`9870`) |
+| YARN ResourceManager UI | [ResourceManager UI](http://localhost:8088) (`8088`) |
+| YARN Timeline Server UI | [Timeline Server UI](http://localhost:8188) (`8188`) |
+| MapReduce JobHistory UI | [JobHistory UI](http://localhost:19888) (`19888`) |
 | HDFS RPC (`fs.defaultFS`) | `hdfs://localhost:9000` |
 | YARN ResourceManager RPC | `localhost:8032` |
 

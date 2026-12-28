@@ -10,10 +10,26 @@ import org.apache.hadoop.mapreduce.lib.output.FileOutputFormat;
 
 /**
  * Driver for two-stage item-based collaborative filtering recommendations on Apache Hadoop MapReduce.
+ *
+ * <p>Stages:
+ * <ol>
+ *   <li><strong>Prepare job ({@link RecMap} / {@link RecReduce}):</strong> builds the symmetric
+ *       item-item co-occurrence matrix and emits predicted scores for all unrated {@code (user, item)} pairs.</li>
+ *   <li><strong>Final job ({@link FinalMap} / {@link FinalReduce}):</strong> selects the single
+ *       highest-scoring unrated item per user.</li>
+ * </ol>
  */
 public class RecDriver {
 
     public static boolean run(Configuration baseConf, Path inputPath, Path midOutput, Path finalOutput)
+            throws IOException, InterruptedException, ClassNotFoundException {
+        if (!runPrepareJob(baseConf, inputPath, midOutput)) {
+            return false;
+        }
+        return runFinalJob(baseConf, midOutput, finalOutput);
+    }
+
+    private static boolean runPrepareJob(Configuration baseConf, Path inputPath, Path midOutput)
             throws IOException, InterruptedException, ClassNotFoundException {
         Job prepareJob = Job.getInstance(baseConf, "Recommendations_CollaborativeFiltering_Prepare");
         prepareJob.setJarByClass(RecDriver.class);
@@ -26,11 +42,11 @@ public class RecDriver {
         prepareJob.setOutputValueClass(Text.class);
         FileInputFormat.addInputPath(prepareJob, inputPath);
         FileOutputFormat.setOutputPath(prepareJob, midOutput);
+        return prepareJob.waitForCompletion(true);
+    }
 
-        if (!prepareJob.waitForCompletion(true)) {
-            return false;
-        }
-
+    private static boolean runFinalJob(Configuration baseConf, Path midOutput, Path finalOutput)
+            throws IOException, InterruptedException, ClassNotFoundException {
         Job finalJob = Job.getInstance(baseConf, "Recommendations_CollaborativeFiltering_Final");
         finalJob.setJarByClass(RecDriver.class);
         finalJob.setMapperClass(FinalMap.class);
@@ -40,7 +56,6 @@ public class RecDriver {
         finalJob.setOutputValueClass(Text.class);
         FileInputFormat.addInputPath(finalJob, midOutput);
         FileOutputFormat.setOutputPath(finalJob, finalOutput);
-
         return finalJob.waitForCompletion(true);
     }
 
