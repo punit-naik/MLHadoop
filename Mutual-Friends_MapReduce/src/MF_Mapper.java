@@ -1,28 +1,40 @@
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Map.Entry;
-import java.util.TreeMap;
+import java.util.TreeSet;
+
 import org.apache.hadoop.io.LongWritable;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Mapper;
 
+/**
+ * Emits {@code (canonicalUserPair, sortedFriendList)} for each edge in the adjacency list
+ * so mutual friends are computed globally across all input splits.
+ */
 public class MF_Mapper extends Mapper<LongWritable, Text, Text, Text> {
-	public static TreeMap<String,ArrayList<String>> Friends=new TreeMap<String,ArrayList<String>>();
-	public static ArrayList<String> ArrToList (ArrayList<String> l, String[] a){
-		for(String i:a)
-			l.add(i);
-		return l;
-	}
-	public void map(LongWritable key, Text value, Context context) throws IOException, InterruptedException {
-		String[] vals=value.toString().split("\\,");
-		ArrayList<String> al=ArrToList(new ArrayList<String>(),vals[1].split(" "));
-		Collections.sort(al);
-		Friends.put(vals[0],al);
-	}
-	@Override
-	public void cleanup(Context context) throws IOException, InterruptedException{
-		for(Entry<String,ArrayList<String>> s:new gen_mutual_friends_matrix().generate(Friends).entrySet())
-			context.write(new Text(s.getKey()), new Text(s.getValue().toString().replaceAll("\\[", "").replaceAll("\\]", "").replaceAll(" ", "")));
-	}
+
+    @Override
+    public void map(LongWritable key, Text value, Context context)
+            throws IOException, InterruptedException {
+        String line = value.toString().trim();
+        if (line.isEmpty()) {
+            return;
+        }
+        String[] vals = line.split(",", 2);
+        if (vals.length != 2) {
+            return;
+        }
+        String user = vals[0].trim();
+        TreeSet<String> sortedFriends = new TreeSet<>(gen_mutual_friends_matrix::compareIds);
+        for (String f : vals[1].trim().split("\\s+")) {
+            if (!f.isEmpty()) {
+                sortedFriends.add(f);
+            }
+        }
+        String friendListCsv = String.join(",", sortedFriends);
+        for (String friend : sortedFriends) {
+            String pairKey = gen_mutual_friends_matrix.compareIds(user, friend) < 0
+                    ? user + "," + friend
+                    : friend + "," + user;
+            context.write(new Text(pairKey), new Text(friendListCsv));
+        }
+    }
 }

@@ -1,21 +1,27 @@
-This algorithm is called "Common Friends" algorithm.
-As the name suggests, it helps to find common items between entities.
+# Mutual-Friends_MapReduce
 
-In this case, the sample input file is a file which stores the user_id of a person and user_ids of all its friends in the fllowing format:
+Computes pairwise mutual friends for connected users in an undirected social graph using Apache Hadoop MapReduce.
 
-<person_id>,<friend1_id> <friend2_id>....
+## Input Format
 
-Each person's user_id is separated by a comma from the friends' user_ids and friends' user_ids are separated by spaces.
+One user per line with space-separated friend IDs after a comma:
 
-The sample output stores the user_ids of two persons and their mutual friends in the following fashion:
+```text
+100,200 300 400 500 600
+200,100 300 400
+```
 
-<person1_id>,<person2_id>	<friend1_id>,<friend2_id>...|<count>
+## Build & Test
 
-The two persons' user_ids are separated by a comma and from the friends' user_ids and counts by a tab.
-The mutual friends' user_ids are separated by commas and from count of the mutual friends by a "|"
+```bash
+mvn -pl Mutual-Friends_MapReduce test
+```
 
+## Usage
 
-This algorithm takes in only two arguments:
+```bash
+hadoop jar Mutual-Friends_MapReduce/target/mutual-friends-mr-1.0.0-SNAPSHOT.jar \
+  MF_Driver <inputPath> <outputPath>
+```
 
-1. The input path
-2. The output path
+Outputs `<userA,userB>\t<mutualFriendsCsv|count>` (or `null` when two friends share no mutual friends) across any number of input splits.
