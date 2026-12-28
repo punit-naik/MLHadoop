@@ -1,16 +1,27 @@
-This is a MapReduce implementation of one of the simplest algorithms called Market Basket Analysis.
+# Market-Basket-Analysis_MapReduce
 
-This algorithm helps the user to determine which items have been occuring together.
-In marketing terms, this algorihtm can help the vendor (online or local) to determine which items to be clubbed together on the shelf.
-For example, many customer might have bought butter along with bread. So naturally it would be a wise choice to juxtapose them on the shelf and this algorithm helps the vendors to do the same.
+Counts frequent `k`-item combinations across transactions on Apache Hadoop MapReduce.
 
-The sample input data contains transactions of all the customers.
-It has a comma separated list of items bought by a customer.
+## Input Format
 
-The sample output is the frequency of occurence of groups of items.
+One comma-separated transaction per line (duplicate items within a single transaction are deduplicated):
 
-This algorithm takes in three arguments:
+```text
+crackers,bread,banana
+crackers,coke,butter,coffee
+```
 
-1. The input path
-2. The output path
-3. Number of groupings i.e. How many items shoould be grouped together. Set this carefully as a the value of number of groupings should be always less than or equal to the number of items purchased by every customer.
+## Build & Test
+
+```bash
+mvn -pl Market-Basket-Analysis_MapReduce test
+```
+
+## Usage
+
+```bash
+hadoop jar Market-Basket-Analysis_MapReduce/target/market-basket-analysis-mr-1.0.0-SNAPSHOT.jar \
+  MBA_Driver <inputPath> <outputPath> <groupNum> [minSupport=2]
+```
+
+Generates all `C(n, groupNum)` sorted item combinations per basket and uses an unfiltered `MBA_Combiner` so cross-split itemsets are never dropped before `MBA_Reducer` applies `minSupport`.
