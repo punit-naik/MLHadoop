@@ -24,6 +24,8 @@
 
     <modules>
         <module>LineIndexer</module>
+        <module>LUDecomposition</module>
+        <module>lu_decomposition</module>
     </modules>
 
     <dependencyManagement>

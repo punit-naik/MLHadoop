@@ -2,60 +2,87 @@ package lud.naiveGaussian;
 
 import java.io.IOException;
 
+import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Mapper;
 
 import lud.Utils;
 
+/**
+ * Performs one step of naive Gaussian elimination for pivot index {@code n}.
+ *
+ * <p>Rows with {@code row > n} are updated by subtracting {@code multiplier * pivotRow},
+ * and the corresponding lower-triangular entry {@code (row,n) -> multiplier} is emitted.
+ * Rows with {@code row <= n} and previously emitted {@code L} entries pass through unchanged.
+ */
 public class lud_mapper extends Mapper<Text, Text, Text, Text> {
-	
-	private static long total_records;
-	private long n;
-	private Double[] nVal = null;
-	
-	@Override
-	public void setup (Context context) throws IOException, InterruptedException {
-		lud_mapper.total_records = context.getConfiguration().getLong("total_records", 0);
-		this.n = context.getConfiguration().getLong("n", 0);
-		this.nVal = initial_input_mapper.readNthRow(context.getConfiguration());
-	}
-	
-	public void map(Text key, Text value, Context context) throws IOException, InterruptedException {
-		
-		String[] parts = new String[2];
-		parts[0] = key.toString();
-		String[] rowAndNVal = value.toString().split(";");
-		parts[1] = parts[0].contains(",")?value.toString():rowAndNVal[0];
-		
-		if (this.nVal == null && !parts[0].contains(","))
-			this.nVal = Utils.stringToDoubleArray(rowAndNVal[1].split(","));
-		
-		if(!parts[0].contains(",")) {
-			
-			long row = Long.valueOf(parts[0]);
-			
-			if (row > this.n) {
-				
-				Double[] rowElements = Utils.stringToDoubleArray(parts[1].split(","));
-				Double multiplier = (double) (rowElements[(int) this.n]/this.nVal[(int) this.n]);
-				// Sending lower triangular matrix elements
-				context.write(new Text(row+","+this.n), new Text(String.valueOf(multiplier)));
-				Double[] rowElementsModified = new Double[(int) lud_mapper.total_records];
-				
-				for (int i = 0; i< lud_mapper.total_records; i++) {
-					rowElementsModified[i] = (Double) (rowElements[i] - this.nVal[i]*multiplier);
-				}
-				
-				// Doing this so that N+1th row is stored before any KV pair is generated
-				if (row==(this.n+1))
-					Utils.storeToHDFS(Utils.arrayToCSV(rowElementsModified), context.getConfiguration().get("find_nth_row_output"), context.getConfiguration());
-				
-				context.write(new Text(String.valueOf(row)), new Text(Utils.arrayToCSV(rowElementsModified)));
-			}
-			else
-			  context.write(new Text(parts[0]), new Text(parts[1].split(";")[0]));
-		}
-		else
-		  context.write(new Text(parts[0]), new Text(parts[1].split(";")[0]));
-	}
+
+    private long totalRecords;
+    private int n;
+    private Double[] nVal = null;
+
+    @Override
+    public void setup(Context context) throws IOException, InterruptedException {
+        Configuration conf = context.getConfiguration();
+        this.totalRecords = conf.getLong("total_records", 0);
+        this.n = (int) conf.getLong("n", 0);
+        String pivotCsv = conf.get("pivot_row");
+        if (pivotCsv != null && !pivotCsv.isEmpty()) {
+            this.nVal = Utils.stringToDoubleArray(pivotCsv.split(","));
+        } else if (conf.get("find_nth_row_output") != null) {
+            this.nVal = initial_input_mapper.readNthRow(conf);
+        } else {
+            throw new IOException("Pivot row for step n=" + this.n + " is not configured.");
+        }
+    }
+
+    @Override
+    public void map(Text key, Text value, Context context) throws IOException, InterruptedException {
+        String keyStr = key.toString().trim();
+        String valStr = value.toString().trim();
+
+        if (keyStr.contains(",")) {
+            // Pass through existing lower-triangular entry unchanged.
+            context.write(new Text(keyStr), new Text(valStr.split(";")[0]));
+            return;
+        }
+
+        String rowCsv = valStr.split(";")[0];
+        long row = Long.parseLong(keyStr);
+
+        if (row <= this.n) {
+            context.write(new Text(keyStr), new Text(rowCsv));
+            return;
+        }
+
+        if (this.nVal == null) {
+            throw new IOException("Pivot row is null at row=" + row + ", n=" + this.n);
+        }
+
+        Double[] rowElements = Utils.stringToDoubleArray(rowCsv.split(","));
+        int width = (int) (this.totalRecords > 0 ? this.totalRecords : rowElements.length);
+        if (rowElements.length != width || this.nVal.length != width) {
+            throw new IOException("Matrix row dimension mismatch at row=" + row
+                    + " (expected " + width + ", got row=" + rowElements.length
+                    + ", pivot=" + this.nVal.length + ")");
+        }
+
+        double pivot = this.nVal[this.n];
+        if (Math.abs(pivot) < Utils.PIVOT_EPSILON) {
+            throw new ArithmeticException("Zero pivot encountered at diagonal (" + this.n + "," + this.n
+                    + "); naive Gaussian elimination requires non-zero pivots.");
+        }
+
+        double multiplier = rowElements[this.n] / pivot;
+        context.write(new Text(row + "," + this.n), new Text(String.valueOf(multiplier)));
+
+        Double[] rowElementsModified = new Double[width];
+        for (int i = 0; i < width; i++) {
+            rowElementsModified[i] = rowElements[i] - this.nVal[i] * multiplier;
+        }
+        // Explicitly clamp eliminated entry to avoid -0.0 / floating-point noise.
+        rowElementsModified[this.n] = 0.0;
+
+        context.write(new Text(String.valueOf(row)), new Text(Utils.arrayToCSV(rowElementsModified)));
+    }
 }

@@ -6,93 +6,114 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.io.Text;
 import org.apache.hadoop.mapreduce.Job;
-import org.apache.hadoop.mapreduce.lib.chain.ChainMapper;
-import org.apache.hadoop.mapreduce.lib.chain.ChainReducer;
 import org.apache.hadoop.mapreduce.lib.input.FileInputFormat;
 import org.apache.hadoop.mapreduce.lib.input.KeyValueTextInputFormat;
 import org.apache.hadoop.mapreduce.lib.output.FileOutputFormat;
 
+import lud.Utils;
 import lud.naiveGaussian.mergeResults.merge_results_driver;
 import lud.naiveGaussian.totalRecords.total_records_driver;
 
+/**
+ * Driver for LU decomposition via naive Gaussian elimination.
+ *
+ * <p>Runs one synchronized map-only elimination job per pivot {@code n = 0 .. N-2}
+ * (reading the pivot row cleanly from the previous stage's output across all splits),
+ * then merges the final output into {@code <output>/LU_Components/L} and
+ * {@code <output>/LU_Components/U}.
+ */
 public class lud_driver {
-	
-	public static void prepareJobWithConf (Job jobPrep, Configuration confPrep) throws IOException, InterruptedException, ClassNotFoundException {
-		
-		long n = confPrep.getLong("n", 0);
-		
-		// Chaining MR Jobs
-		if (n == 0) {
-			ChainMapper.addMapper(jobPrep, initial_input_mapper.class,
-					Text.class, Text.class,
-					Text.class, Text.class,
-					confPrep);
-			ChainReducer.setReducer(jobPrep, lud_reducer.class, Text.class, Text.class, Text.class, Text.class, confPrep);
-		}
-		else {
-			ChainReducer.addMapper(jobPrep, initial_input_mapper.class,
-					Text.class, Text.class,
-					Text.class, Text.class,
-					confPrep);
-			ChainReducer.addMapper(jobPrep, lud_mapper.class,
-					Text.class, Text.class,
-					Text.class, Text.class,
-					confPrep);
-		}
-	}
-	
-	@SuppressWarnings("deprecation")
-	public static void main (String[] args) throws IOException, ClassNotFoundException, InterruptedException {
-		
-		String input = args[0];
-		String output = args[1];
-		String find_nth_row_output = output + "/nth";
-		
-		// MR Job: Finding Total Records
-		
-		String[] total_records_args = {input, output + "/total_records"};
-		long total_records = total_records_driver.run(total_records_args);
-		
-		Configuration conf = new Configuration();
-		conf.set("find_nth_row_output", find_nth_row_output);
-		conf.set("mapreduce.job.reduce.slowstart.completedmaps", "1.00");
-		conf.setLong("total_records", total_records);
-		Job job = new Job(conf);
-		
-		for(int n = 0 ; n < total_records - 1 ; n++) {
-			
-			Configuration confLoop = conf;
-			confLoop.set("mapreduce.job.reduce.slowstart.completedmaps", "1.00");
-			confLoop.unset("n");
-			confLoop.setLong("n", n);
-			
-			prepareJobWithConf(job, confLoop);
-		}
-		
-		String lud_output_path = output+"/after-"+(total_records-1)+"-runs";
-		job.setJarByClass(lud_driver.class);
-		job.setJobName("Split a matrix into it's LU decomposed components using the Naive Gaussian Elimination method");
-		FileInputFormat.addInputPath(job, new Path(input));
-		FileOutputFormat.setOutputPath(job, new Path(lud_output_path));
-		job.setInputFormatClass(KeyValueTextInputFormat.class);
-		job.setOutputKeyClass(Text.class);
-		job.setOutputValueClass(Text.class);
-		job.waitForCompletion(true);
-		
-		// MR Job(s): Merging Outputs
-		
-		Path merge_results_input_path = new Path(lud_output_path);
-		conf.setBoolean("upper", false);
-		job = new Job(conf);
-		FileInputFormat.addInputPath(job, merge_results_input_path);
-		String l_output_path = output+"/LU_Components/L";
-		merge_results_driver.runWithJob(job, l_output_path);
-		
-		conf.setBoolean("upper", true);
-		job = new Job(conf);
-		String u_output_path = output+"/LU_Components/U";
-		FileInputFormat.addInputPath(job, merge_results_input_path);
-		merge_results_driver.runWithJob(job, u_output_path);
-		
-	}
+
+    /**
+     * Executes the full LU decomposition pipeline.
+     *
+     * @return {@code true} if all jobs succeeded
+     */
+    public static boolean run(Configuration baseConf, Path inputPath, Path outputPath)
+            throws IOException, ClassNotFoundException, InterruptedException {
+
+        Path totalRecordsOutput = new Path(outputPath, "total_records");
+        long totalRecords = total_records_driver.run(baseConf, inputPath, totalRecordsOutput);
+        if (totalRecords <= 0) {
+            throw new IOException("Input matrix is empty: " + inputPath);
+        }
+
+        Path currentInput = inputPath;
+        Path finalElimOutput = inputPath;
+
+        for (long n = 0; n < totalRecords - 1; n++) {
+            String pivotCsv = Utils.findRowInHDFS(currentInput, n, baseConf);
+            Double[] pivotRow = Utils.stringToDoubleArray(pivotCsv.split(","));
+            if (pivotRow.length != totalRecords) {
+                throw new IOException("Expected square " + totalRecords + "x" + totalRecords
+                        + " matrix, but row " + n + " has " + pivotRow.length + " columns.");
+            }
+            if (Math.abs(pivotRow[(int) n]) < Utils.PIVOT_EPSILON) {
+                throw new ArithmeticException("Zero pivot encountered at diagonal (" + n + "," + n
+                        + "); naive Gaussian elimination requires non-zero pivots.");
+            }
+
+            Configuration stepConf = new Configuration(baseConf);
+            stepConf.setLong("total_records", totalRecords);
+            stepConf.setLong("n", n);
+            stepConf.set("pivot_row", pivotCsv);
+
+            boolean isLastStep = (n == totalRecords - 2);
+            Path stepOutput = isLastStep
+                    ? new Path(outputPath, "after-" + (totalRecords - 1) + "-runs")
+                    : new Path(outputPath, "tmp-run-" + n);
+
+            Job stepJob = Job.getInstance(stepConf, "LUDecomposition - Elimination step n=" + n);
+            stepJob.setJarByClass(lud_driver.class);
+            stepJob.setMapperClass(lud_mapper.class);
+            stepJob.setNumReduceTasks(0);
+            stepJob.setInputFormatClass(KeyValueTextInputFormat.class);
+            stepJob.setOutputKeyClass(Text.class);
+            stepJob.setOutputValueClass(Text.class);
+            FileInputFormat.addInputPath(stepJob, currentInput);
+            FileOutputFormat.setOutputPath(stepJob, stepOutput);
+
+            if (!stepJob.waitForCompletion(true)) {
+                System.err.println("Elimination step n=" + n + " failed.");
+                return false;
+            }
+
+            currentInput = stepOutput;
+            finalElimOutput = stepOutput;
+        }
+
+        Configuration lConf = new Configuration(baseConf);
+        lConf.setLong("total_records", totalRecords);
+        lConf.setBoolean("upper", false);
+        Job lJob = Job.getInstance(lConf);
+        FileInputFormat.addInputPath(lJob, finalElimOutput);
+        if (!merge_results_driver.runWithJob(lJob, new Path(outputPath, "LU_Components/L").toString())) {
+            System.err.println("Merging L matrix failed.");
+            return false;
+        }
+
+        Configuration uConf = new Configuration(baseConf);
+        uConf.setLong("total_records", totalRecords);
+        uConf.setBoolean("upper", true);
+        Job uJob = Job.getInstance(uConf);
+        FileInputFormat.addInputPath(uJob, finalElimOutput);
+        if (!merge_results_driver.runWithJob(uJob, new Path(outputPath, "LU_Components/U").toString())) {
+            System.err.println("Merging U matrix failed.");
+            return false;
+        }
+
+        return true;
+    }
+
+    public static void main(String[] args) throws IOException, ClassNotFoundException, InterruptedException {
+        if (args.length != 2) {
+            System.err.println("Usage: lud_driver <inputPath> <outputPath>");
+            System.exit(1);
+        }
+
+        Configuration conf = new Configuration();
+        if (!run(conf, new Path(args[0]), new Path(args[1]))) {
+            System.exit(1);
+        }
+    }
 }
