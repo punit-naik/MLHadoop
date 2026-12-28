@@ -61,6 +61,12 @@ hadoop jar KNN_MapReduce/target/knn-mr-1.0.0-SNAPSHOT.jar \
   Driver /input/query.txt flower1 /input/iris_training_data.txt /output/knn 3
 ```
 
+## Scaling Notes for Large Training Sets
+
+- **Bounded `O(k)` memory:** Both `Map` and `Reduce` maintain a max-heap (`PriorityQueue`) of size `k`, reducing complexity from `O(M log M)` to `O(M log k)` per split and avoiding out-of-memory failures on huge training sets.
+- **Minimal shuffle traffic:** Each mapper emits at most `k` records instead of the entire training split.
+- **DistributedCache query:** The query vector is distributed via `job.addCacheFile(...)` instead of being copied into `job.xml`.
+
 ## Notes
 
 - Preserves digits and punctuation inside class labels (for example `class.2` or `class_10`).

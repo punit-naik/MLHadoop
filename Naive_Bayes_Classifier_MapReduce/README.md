@@ -49,6 +49,11 @@ Party
 | 2 | `trainingPath` | HDFS path to the CSV training dataset |
 | 3 | `outputPath` | HDFS output directory |
 
+## Scaling Notes for Large Datasets
+
+- **In-mapper aggregation:** `NBCMap` emits only per-split summary counts (`TOTAL`, `CLASS`, `FEAT`, `VOCAB`) in `cleanup()` rather than one record per training row, dramatically shrinking shuffle volume.
+- **Numerical stability:** Summing log-probabilities prevents floating-point underflow when multiplying many feature likelihoods.
+
 ## Build, Test, and Run
 
 ```bash

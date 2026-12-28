@@ -62,6 +62,11 @@ hadoop jar Decision_Tree_ID3_MapReduce/target/decision-tree-id3-mr-1.0.0-SNAPSHO
   DT_ID3_Driver /input/training.csv /output/id3
 ```
 
+## Scaling Notes
+
+- **Memory bound:** Because `DT_ID3_Reduce` gathers all training rows under one key to build the exact global tree, memory scales as `O(totalRows)`. For very large datasets (millions+ rows), switch to iterative breadth-first node splitting (one MapReduce job per tree level).
+- **Stateless recursion:** `BuildTree` holds no static mutable state, making it safe under JVM reuse and repeated calls.
+
 ## Notes
 
 - `BuildTree` holds no static mutable state, so repeated invocations in the same JVM never leak state across runs.
