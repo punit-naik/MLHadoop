@@ -14,7 +14,7 @@ wait_for_cluster() {
   local elapsed=0
 
   echo "Waiting for HDFS NameNode safe mode to clear and DataNodes to register..."
-  until dc exec -T namenode hdfs dfsadmin -report 2>/dev/null | grep -q "Live datanodes (2)"; do
+  until dc exec -T namenode hdfs dfsadmin -report 2>/dev/null | grep -F "Live datanodes (2)" >/dev/null; do
     if (( elapsed >= timeout )); then
       echo "Timed out waiting for 2 live DataNodes." >&2
       dc ps
@@ -25,7 +25,7 @@ wait_for_cluster() {
   done
 
   echo "Waiting for YARN NodeManagers to register..."
-  until dc exec -T resourcemanager yarn node -list -states RUNNING 2>/dev/null | grep -q "Total Nodes:2"; do
+  until dc exec -T resourcemanager yarn node -list -states RUNNING 2>/dev/null | grep -F "Total Nodes:2" >/dev/null; do
     if (( elapsed >= timeout )); then
       echo "Timed out waiting for 2 running YARN NodeManagers." >&2
       dc ps
