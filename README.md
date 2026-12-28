@@ -23,7 +23,7 @@ Machine learning, graph, mining, and data-processing algorithms implemented from
 
 ## Build and Test
 
-The repository uses a Maven multi-module build targeting **Java 11+** bytecode and **Apache Hadoop 3.4.3** (compatible with modern JVMs including JDK 25 via `HADOOP-19212`).
+The repository uses a Maven multi-module build targeting **Java 8+** bytecode for packaged JARs (and Java 11+ for tests) with **Apache Hadoop 3.4.3** (compatible with modern JVMs including JDK 25 via `HADOOP-19212`, as well as Java 8 Docker Hadoop containers).
 
 ```bash
 # Run all tests across all 14 modules
@@ -37,6 +37,16 @@ mvn package -DskipTests
 ```
 
 Each module keeps its original `src/` layout alongside `test/` JUnit integration tests that execute against Hadoop's `LocalJobRunner` (including multi-split scenarios).
+
+## Multi-Node Hadoop Cluster (Docker)
+
+To run and verify jobs on a real multi-node HDFS + YARN cluster (NameNode, 2 DataNodes, ResourceManager, 2 NodeManagers, HistoryServer) using [big-data-europe/docker-hadoop](https://github.com/big-data-europe/docker-hadoop) images, see [`docker/README.md`](docker/README.md):
+
+```bash
+mvn package -DskipTests
+./docker/scripts/cluster.sh up
+./docker/scripts/smoke-test.sh
+```
 
 ## License
 
